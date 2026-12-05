@@ -11,12 +11,18 @@ import Observation
 final class StatusItemImageUpdater {
     private let container: AppContainer
     private let gate: StatusItemPresentationGate
+    private let isDark: () -> Bool
 
     /// - Parameter apply: sets the rendered image and native tooltip regions onto the status item.
     ///   Returns `false` when the status button wasn't available, so the presentation is re-sent on
     ///   the next update instead of being remembered as applied.
-    init(container: AppContainer, apply: @escaping (MenuBarStripPresentation) -> Bool) {
+    init(
+        container: AppContainer,
+        isDark: @escaping () -> Bool,
+        apply: @escaping (MenuBarStripPresentation) -> Bool
+    ) {
         self.container = container
+        self.isDark = isDark
         self.gate = StatusItemPresentationGate(apply: apply)
     }
 
@@ -59,16 +65,33 @@ final class StatusItemImageUpdater {
                 ?? MenuBarStripRenderer.fallbackIcon
             return MenuBarStripPresentation(image: image, toolTipRegions: [])
         }
-        let content = MenuBarContentBuilder.build(
-            groups: container.layout.pinnedGroups,
-            data: { container.dataStore.data(for: $0) },
-            title: { container.displayName(for: $0) },
-            quotaDescriptors: { container.registry.descriptors(for: $0).filter(container.dataStore.isMetricApplicable) },
-            loginRequired: container.dataStore.loginRequired(for:)
-        )
+        let style = container.layout.menuBarStyle
+        let pinned = container.layout.pinnedGroups
+        let store = container.dataStore
+        let content: MenuBarContent
+        switch style {
+        case .text:
+            content = MenuBarContentBuilder.buildWeekly(
+                groups: pinned,
+                data: store.data(for:),
+                title: container.displayName(for:),
+                accountNames: container.usageAccountNames,
+                sessionDescriptors: { container.registry.descriptors(for: $0).filter(store.isMetricApplicable) },
+                loginRequired: store.loginRequired(for:)
+            )
+        case .bars:
+            content = MenuBarContentBuilder.build(
+                groups: pinned,
+                data: store.data(for:),
+                title: container.displayName(for:),
+                quotaDescriptors: { container.registry.descriptors(for: $0).filter(store.isMetricApplicable) },
+                loginRequired: store.loginRequired(for:)
+            )
+        }
         if let presentation = MenuBarStripRenderer.presentation(
             for: content,
-            style: container.layout.menuBarStyle
+            style: style,
+            darkAppearance: style == .text && isDark()
         ) {
             return presentation
         }

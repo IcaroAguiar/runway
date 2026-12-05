@@ -1,6 +1,6 @@
 # Settings
 
-Settings opens in its own window, separate from the popover. Open it from the popover footer's **gear** menu, with ⌘, while the popover is showing, or by right-clicking the menu bar icon and choosing Settings. Opening Settings closes the popover. Close the window with the red close button, Esc, ⌘W, or ⌘Q. ⌘Q closes only the Settings window. Runway keeps running in the menu bar. Quit it from the popover's gear menu or the menu bar icon's right-click menu.
+Settings opens in its own window, separate from the popover. Open it from the popover's **Options** menu, with ⌘, while the popover is showing, or by right-clicking the menu bar icon and choosing Settings. Opening Settings closes the popover. Close the window with the red close button, Esc, ⌘W, or ⌘Q. ⌘Q closes only the Settings window. Runway keeps running in the menu bar. Quit it from the popover's Options menu or the menu bar icon's right-click menu.
 
 The window has four tabs: **General**, **Appearance**, **Notifications**, and **Advanced**. It remembers the tab you were on, its size, and its position. It only exists while it is open, so a closed Settings window uses no memory or CPU.
 
@@ -29,7 +29,7 @@ While Settings is open, Runway briefly appears in the Dock, the same as during a
 
 | Setting | Options | What it does |
 |---|---|---|
-| Icon Style | Text / Bars | How starred metrics render in the menu bar. See [Menu bar](menu-bar.md). |
+| Icon Style | Weekly / Bars | How starred metrics render in the menu bar. See [Menu bar](menu-bar.md). |
 | Theme | System / Light / Dark | Appearance override for the popover and the Settings window. |
 | Time Format | Auto / 12-hour / 24-hour | How exact times read ("Resets today at 6:38 PM" vs "18:38"). Auto follows the system. |
 | Increase Transparency | Off / On | Off by default. On makes the popover translucent so your desktop shows through, with frosted surfaces behind the numbers and footer controls. It pauses when the macOS **Reduce Transparency** or **Increase Contrast** accessibility setting is on, and a note says so. |

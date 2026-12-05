@@ -19,7 +19,7 @@ struct PopoverTopBar: View {
     var body: some View {
         switch screen {
         case .dashboard:
-            EmptyView()
+            usageBar
         case .customize:
             if let providerID = layout.customizeProviderID {
                 navigationBar(title: customizeTitle, back: customizeBack) {
@@ -39,6 +39,35 @@ struct PopoverTopBar: View {
                 }
             }
         }
+    }
+
+    private var usageBar: some View {
+        let store = container.dataStore
+        let refreshing = store.isPreparingInteractiveRefresh || !store.refreshingProviderIDs.isEmpty
+        return HStack(spacing: 7) {
+            Text("All Usage")
+                .font(.system(size: 17, weight: .semibold))
+                .accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button {
+                Task { await store.refreshAll(force: true, interactive: true) }
+            } label: {
+                if refreshing {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "arrow.clockwise")
+                }
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.small)
+            .disabled(refreshing)
+            .keyboardShortcut("r", modifiers: .command)
+            .accessibilityLabel("Refresh Usage")
+            HeaderView()
+        }
+        .padding(.horizontal, horizontalPadding)
+        .frame(height: height)
+        .barGlass()
     }
 
     private var customizeTitle: String {

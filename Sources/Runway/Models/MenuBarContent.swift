@@ -15,6 +15,13 @@ struct MenuBarContent: Equatable {
         let hasData: Bool
     }
 
+    struct Weekly: Equatable {
+        let alias: String?
+        let showMark: Bool
+        let sessionExhausted: Bool
+        let lowWeeklyBalance: Bool
+    }
+
     /// A provider and its pinned metrics, in order. One segment of the Text strip.
     struct Group: Equatable {
         let providerID: String
@@ -23,6 +30,8 @@ struct MenuBarContent: Equatable {
         let metrics: [Metric]
         var isExhausted: Bool = false
         var loginRequired: Bool = false
+        var weekly: Weekly?
+        var hasSessionAlert: Bool { weekly?.sessionExhausted == true }
         var isDimmed: Bool { isExhausted || loginRequired }
     }
 
@@ -52,6 +61,7 @@ struct MenuBarContent: Equatable {
                 && mine.icon == theirs.icon
                 && mine.isExhausted == theirs.isExhausted
                 && mine.loginRequired == theirs.loginRequired
+                && mine.weekly == theirs.weekly
                 && mine.metrics.count == theirs.metrics.count
                 && zip(mine.metrics, theirs.metrics).allSatisfy { lhs, rhs in
                     lhs.id == rhs.id && lhs.label == rhs.label && lhs.value == rhs.value
@@ -77,7 +87,8 @@ struct MenuBarContent: Equatable {
             if group.loginRequired { return "\(group.displayName) Login Required" }
             if group.isExhausted { return "\(group.displayName) Usage Exhausted" }
             let metrics = group.metrics.map { "\($0.label) \($0.value)" }.joined(separator: ", ")
-            return "\(group.displayName) \(metrics)"
+            let session = group.hasSessionAlert ? ", 5-hour limit reached" : ""
+            return "\(group.displayName) \(metrics)\(session)"
         }
         .joined(separator: "; ")
     }
@@ -143,7 +154,7 @@ enum MenuBarContentBuilder {
         return MenuBarContent(groups: resolvedGroups, bars: Array(bars))
     }
 
-    private static func resolve(_ descriptor: WidgetDescriptor, _ data: WidgetData) -> MenuBarContent.Metric {
+    static func resolve(_ descriptor: WidgetDescriptor, _ data: WidgetData) -> MenuBarContent.Metric {
         MenuBarContent.Metric(
             id: descriptor.id,
             label: trayLabel(descriptor.metricLabel),

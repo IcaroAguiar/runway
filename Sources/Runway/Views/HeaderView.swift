@@ -70,7 +70,7 @@ struct HeaderView: View {
         Menu {
             menuItems
         } label: {
-            Image(systemName: "gearshape")
+            Image(systemName: "ellipsis")
                 .font(.system(size: 13, weight: .medium))
                 .frame(width: Self.controlHeight, height: Self.controlHeight)
                 .contentShape(Circle())

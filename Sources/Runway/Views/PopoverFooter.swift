@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Fixed popover footer chrome, shown on the dashboard only: a single compact line with the app
-/// identity, the next-update countdown, and the gear options menu (plus the transient copy
+/// identity and the next-update countdown (plus the transient copy
 /// confirmation and pin-limit notice). Keyed on the screen of the page it sits on (never the
 /// destination) — during the screen-switch push both pages are briefly mounted, and each keeps its
 /// own footer as it travels (see `DashboardView.screenView`).
@@ -21,13 +21,7 @@ struct PopoverFooter: View {
     /// coordinator sums into each screen's morph target.
     let height: CGFloat
 
-    @Environment(\.popoverIsVisible) private var popoverIsVisible
-    /// Shared 1s clock for the countdown text. Not a gated `TimelineView` — the structural swap on
-    /// open/close rebuilt the button subtree every time (see `DashboardClock`). Optional to match
-    /// `WidgetRowView`'s defensive read; the footer only ever mounts in the popover, where it exists.
     @Environment(DashboardClock.self) private var clock: DashboardClock?
-
-    @State private var isRefreshHovered = false
 
     @ViewBuilder
     var body: some View {
@@ -35,8 +29,7 @@ struct PopoverFooter: View {
             HStack(alignment: .center, spacing: 10) {
                 footerIdentity
                 Spacer(minLength: 8)
-                nextUpdateButton
-                HeaderView()
+                updateStatusLabel(now: clock?.perSecond ?? Date())
             }
             .padding(.horizontal, horizontalPadding)
             .frame(height: height)
@@ -80,31 +73,6 @@ struct PopoverFooter: View {
         .animation(Motion.spring, value: layout.pinLimitNotice)
     }
 
-    /// The compact countdown — a small refresh glyph plus "3m" / "45s" until the next update, swapped
-    /// for a mini spinner while a refresh is in flight. Clicking it (or ⌘R) refreshes immediately.
-    private var nextUpdateButton: some View {
-        Button {
-            refreshNow()
-        } label: {
-            updateStatusLabel(now: clock?.perSecond ?? Date())
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .keyboardShortcut("r", modifiers: .command)
-        .hoverTooltip("Refresh now (⌘R)")
-        .disabled(isUpdating)
-        .onHover { isRefreshHovered = $0 }
-        // `NSPanel.orderOut` retains this SwiftUI tree and may not deliver a hover exit, so clear the
-        // hover at the panel's authoritative close signal.
-        .onChange(of: popoverIsVisible) { _, isVisible in
-            if !isVisible { isRefreshHovered = false }
-        }
-        // The footer view itself stays mounted across screen switches while this button is
-        // conditionally removed (Customize empties the body), and a removed view gets no hover
-        // exit — reset here so the button can't remount pre-highlighted.
-        .onDisappear { isRefreshHovered = false }
-    }
-
     private func updateStatusLabel(now: Date) -> some View {
         HStack(spacing: 4) {
             if isUpdating {
@@ -126,17 +94,11 @@ struct PopoverFooter: View {
             }
         }
         .font(.caption2)
-        .foregroundStyle(isRefreshHovered && !isUpdating ? .primary : .secondary)
-        .animation(.easeOut(duration: 0.12), value: isRefreshHovered)
+        .foregroundStyle(.secondary)
     }
 
     private var isUpdating: Bool {
         dataStore.isPreparingInteractiveRefresh || !dataStore.refreshingProviderIDs.isEmpty
-    }
-
-    private func refreshNow() {
-        guard !isUpdating else { return }
-        Task { await dataStore.refreshAll(force: true, interactive: true) }
     }
 
     private func countdownText(now: Date) -> String {

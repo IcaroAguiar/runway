@@ -124,8 +124,8 @@ struct DashboardView: View {
     private static let footerHorizontalPadding: CGFloat = outerPadding
     private static let reorderSpace = "popoverReorderSpace"
     /// The popover keeps a fixed width while its compact layout auto-fits vertically.
-    private static let popoverWidth: CGFloat = 320
-    /// Fixed height of the Customize back nav bar — the bar pins itself to exactly this height.
+    private static let popoverWidth = PanelHeightController.panelWidth
+    /// Fixed height of the dashboard and Customize navigation bars.
     private static let topBarHeight: CGFloat = 44
     /// Fixed height of the footer bar (dashboard only; Customize shows none). Like the top bar, the
     /// footer is fixed-height chrome: the height coordinator sums this constant into each screen's

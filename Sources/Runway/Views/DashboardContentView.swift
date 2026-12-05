@@ -15,6 +15,8 @@ struct DashboardContentView: View {
     @Binding var reorderLift: ReorderLift?
     @Binding var scrollPosition: ScrollPosition
 
+    @State private var showsDetails = false
+
     private let density = DensitySetting.compact
     @AppStorage(TotalSpendSetting.key) private var showTotalSpend = true
 
@@ -50,12 +52,6 @@ struct DashboardContentView: View {
 
     @ViewBuilder
     private func widgetContent(_ displayGroups: [ProviderGroup]) -> some View {
-        // The cross-provider Total Spend card stays visible whenever the user allows it and an enabled
-        // provider can track spend, even before fresh data arrives or when every metric row is hidden.
-        if showTotalSpend, layout.hasSpendCapableProvider {
-            TotalSpendCard()
-                .padding(.bottom, density.sectionSpacing)
-        }
         if displayGroups.isEmpty {
             Text("Open Customize to choose what to show.")
                 .font(.subheadline)
@@ -65,10 +61,50 @@ struct DashboardContentView: View {
                 .padding(.vertical, 24)
                 .padding(.horizontal, 16)
         } else {
-            WidgetGroupedListView(
-                groups: displayGroups,
-                reorderSpaceName: reorderSpaceName,
-                reorderLift: $reorderLift
+            AllUsageView(sections: overviewSections, displayMode: container.dataStore.meterStyle)
+        }
+        let showsSpend = showTotalSpend && layout.hasSpendCapableProvider
+        if showsSpend || !displayGroups.isEmpty {
+            DisclosureGroup("More Details", isExpanded: $showsDetails) {
+                VStack(alignment: .leading, spacing: density.sectionSpacing) {
+                    if showsSpend { TotalSpendCard() }
+                    if !displayGroups.isEmpty {
+                        WidgetGroupedListView(
+                            groups: displayGroups,
+                            reorderSpaceName: reorderSpaceName,
+                            reorderLift: $reorderLift
+                        )
+                    }
+                }
+                .padding(.top, density.sectionSpacing)
+            }
+            .padding(.top, density.sectionSpacing)
+        }
+    }
+
+    private var overviewSections: [UsageOverview.Section] {
+        let store = container.dataStore
+        let groups = layout.displayGroups(matching: store.isMetricApplicable)
+        let names = container.usageAccountNames.names
+        return groupByProvider(groups, provider: \.provider).compactMap { family in
+            guard let first = family.first?.provider else { return nil }
+            let rows = family.flatMap { group in
+                let descriptors = group.widgets.compactMap(layout.descriptor(for:))
+                let readings = descriptors.map { UsageOverview.Reading(descriptor: $0, data: store.data(for: $0)) }
+                let notice = store.headerNotice(for: group.id) ?? store.stalenessHint(for: group.id)?.label
+                return UsageOverview.rows(
+                    provider: group.provider,
+                    accountName: names[group.id],
+                    readings: readings,
+                    notice: notice
+                )
+            }
+            return UsageOverview.Section(
+                id: ProviderAccountID.family(of: first.id),
+                title: ProviderAccountID.familyDisplayName(ProviderAccountID.family(of: first.id))
+                    ?? first.displayName,
+                icon: first.icon,
+                rows: rows
             )
         }
     }

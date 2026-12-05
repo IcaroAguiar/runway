@@ -1,6 +1,8 @@
 # Dashboard
 
-The popover that opens from the menu bar icon. Each provider is a card that shows the metrics you have enabled.
+The menu bar icon opens **All Usage**. Providers are grouped by name and accounts keep separate readings. The weekly quota is prominent, and a reported five-hour quota appears in its own column with its own reset. Providers with other quotas or balances show a current reading.
+
+Open **More Details** for plans, every enabled metric, Total Spend, history, and the card controls.
 
 ## First launch
 
@@ -10,15 +12,15 @@ This full detection only runs on a new install. Updates never change the provide
 
 ## Cards
 
-Each provider card leads with its **Always Visible** metrics. Metrics you have moved to **On Demand** sit behind the card's caret. Click the caret to reveal them in a single-column list below it, and click again to collapse. Closing the popover collapses every open card. A provider with no On Demand metrics and no quick links shows no caret.
+In **More Details**, each provider card leads with its **Always Visible** metrics. Metrics you have moved to **On Demand** sit behind the card's caret. Click the caret to reveal them in a single-column list below it, and click again to collapse. Closing the popover collapses every open card. A provider with no On Demand metrics and no quick links shows no caret.
 
-When an Always Visible Weekly meter reaches its limit, the card temporarily hides its other Always Visible progress bars. Weekly becomes a compact **Usage Exhausted** message with a live countdown plus the reset date and time, without a bar or percentage; text rows and On Demand metrics stay available. The bars return in their saved order after a refresh reports usage below the weekly limit. This does not change Customize settings or saved menu-bar pins. In the menu bar, exhausted accounts show a faded provider icon without values (see [Menu Bar](menu-bar.md#exhausted-weekly-usage)). A weekly meter that is disabled or On Demand does not trigger hiding. Independent weekly pools (Antigravity and Codex Spark) hide only their own session bar.
+When an Always Visible Weekly meter reaches its limit, the card temporarily hides its other Always Visible progress bars. Weekly becomes a compact **Usage Exhausted** message with a live countdown plus the reset date and time, without a bar or percentage; text rows and On Demand metrics stay available. The bars return in their saved order after a refresh reports usage below the weekly limit. This does not change Customize settings or saved menu-bar pins. A weekly meter that is disabled or On Demand does not trigger hiding. Independent weekly pools (Antigravity and Codex Spark) hide only their own session bar.
 
 A card can also show **quick-link buttons** at the bottom of its expanded section (Status, Console, Dashboard, and so on) that open the provider's own pages in your browser. They are part of the expander, so collapsing the caret hides them too. Buttons lay out up to three across and wrap to a second row.
 
 ## Total Spend
 
-When any enabled provider tracks daily spend (Claude, Codex, Cursor, Grok, Muse, OpenCode, or Sakana Fugu), a Total Spend card sits above the provider cards. It covers three periods: **Today**, **Yesterday**, and **30 Days**.
+When any enabled provider tracks daily spend (Claude, Codex, Cursor, Grok, Muse, OpenCode, or Sakana Fugu), Total Spend sits at the top of **More Details**. It covers three periods: **Today**, **Yesterday**, and **30 Days**.
 
 **Accounts are grouped by provider.** Several accounts of one provider (five Claude logins, say) count as one line, one color, and one segment, titled with the provider's name. Click that line to list its accounts underneath, and click again to fold them away. Closing the popover folds them all. A provider with one account shows that account's own name and has nothing to open.
 
@@ -81,23 +83,23 @@ Copy a branded PNG of one provider's usage to your clipboard:
 
 - Hover the plan name at the right end of a provider header and click the copy button that appears. On a card with no plan, hover the right end of the header.
 - Right-click a provider header and choose **Share Screenshot**.
-- Open the footer's **gear** menu and choose **Share Screenshot** ▸ *\<provider\>*. The submenu lists every provider on the dashboard.
+- Open the **Options** menu and choose **Share Screenshot** ▸ *\<provider\>*. The submenu lists every provider on the dashboard.
 
 The image shows the provider's mark and name, the metric rows you currently see for that provider, and a small Runway mark at the bottom. It follows your Light/Dark appearance and shows everything on the card as-is. Nothing is hidden or blurred.
 
-## Footer
+## Controls
 
-The bar pinned to the bottom of the popover. On the left: the app version. On the right: a countdown to the next update (like `5m`) that you can click, or press **⌘R**, to refresh now, and a **gear** menu. The gear holds **Customize**, **Settings** (opens the [Settings window](settings.md)), **Memory** (opens the [Memory Explorer](memory-explorer.md)), **Share Screenshot**, **Check for Updates…**, **Report an Issue…**, **About Runway**, and **Quit Runway**.
+Click **Refresh Usage** or press **⌘R** to refresh now. The **Options** menu gives access to Customize, Settings, Memory, Share Screenshot, updates, and Quit. The footer shows the app version and time until the next update.
 
 ## Customize
 
-Open Customize from the footer's **gear** menu or press **Return**. It has two levels: a list of providers, then a provider's detail.
+Open Customize from the **Options** menu or press **Return**. It has two levels: a list of providers, then a provider's detail.
 
 The **provider list** shows every provider with an on/off switch, a count of its metrics, and a chevron into its detail. A provider turned off stays in the list, greyed. Its metrics leave the dashboard and menu bar but keep their setup for when you turn it back on. Drag enabled providers by their grip to reorder. Tap a row to open its detail. On a fresh install only the providers detected on your Mac start on (see "First launch" above). This list is where you add the rest.
 
 A provider's **detail** has a back button and a Reset control in its top bar. Claude and Codex cards start with a **Name** field, the same rename the card's right-click menu offers. Then come two metric sections: **Always Visible** (shown on the card) and **On Demand** (behind the caret). Each metric row has a drag grip, its name, a star for the menu bar, and an on/off switch. Drag a metric into the other section, or onto one of its rows, to move it. An empty section shows a dashed **Drag metrics here** target. You can star up to two metrics per provider. OpenRouter and Z.ai also show an **API Key** section here, where you can add, replace, reveal, or clear that provider's key.
 
-Drag-reorder also works on the dashboard: drag a row within its provider, drag it across the caret boundary while the card is open, or drag a provider header to reorder cards. On a Force Touch trackpad you feel a light tap each time the dragged item snaps into a new slot.
+Drag-reorder also works in More Details: drag a row within its provider, drag it across the caret boundary while the card is open, or drag a provider header to reorder cards. On a Force Touch trackpad you feel a light tap each time the dragged item snaps into a new slot.
 
 For Claude, the default layout keeps Session, Weekly, and Fable always visible. Codex and Grok keep only Weekly always visible. Sakana Fugu and Muse keep Five-Hour Usage and Weekly Usage always visible. For Claude, Codex, Grok, Muse, and Sakana Fugu, Usage Trend and the Today, Yesterday, and Last 30 Days rows start on demand. Claude, Codex, and Grok also put Rate Limit Resets there, above the usage history. Their other metrics start off. Other providers keep their core meters above the caret and secondary details on demand.
 
@@ -122,4 +124,4 @@ A global shortcut (recorded in Settings) toggles the popover from anywhere.
 
 Closing the popover resets navigation: scroll returns to the top, Customize closes, and every provider card collapses.
 
-Pinned accounts that need a login remain in the menu bar as faded icons without values, including when the dashboard retains cached usage or local history. The dashboard notice explains how to reconnect. Normal menu-bar values return after a successful refresh; see [Menu Bar](menu-bar.md#login-unavailable).
+When a pinned account needs a login, the menu bar shows its login state instead of its values, including when the dashboard retains cached usage or local history. The dashboard notice explains how to reconnect. Normal menu-bar values return after a successful refresh; see [Menu Bar](menu-bar.md#login-unavailable).

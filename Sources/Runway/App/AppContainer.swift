@@ -237,6 +237,16 @@ final class AppContainer {
         accounts.resolvedDisplayName(cardID: provider.id) ?? provider.displayName
     }
 
+    var usageAccountNames: UsageAccountNames {
+        let enabled = registry.providers.filter { enablement.isEnabled($0.id) }
+        return UsageAccountNames(providers: enabled, label: displayName(for:)) { provider in
+            guard let record = accounts.record(backingCardID: provider.id) else { return nil }
+            if let nickname = record.customLabel?.nilIfEmpty { return nickname }
+            if record.sources.contains(where: \.holdsDefaultSource) { return "Me" }
+            return record.label?.split(separator: "@").first.map(String.init)
+        }
+    }
+
     /// Whether the card has an account record a rename can attach to (accounts-model families only,
     /// and only once the account's identity has been observed at least once).
     func canRename(_ providerID: String) -> Bool {

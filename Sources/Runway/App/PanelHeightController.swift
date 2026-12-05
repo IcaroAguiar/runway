@@ -17,7 +17,7 @@ import AppKit
 /// frame (`PanelOutsideClickMonitor`), so a click there closes the popover like any outside click.
 @MainActor
 final class PanelHeightController {
-    static let panelWidth: CGFloat = 320
+    static let panelWidth: CGFloat = 460
     static let defaultHeight: CGFloat = 800
 
     private let panel: MenuBarPanel
