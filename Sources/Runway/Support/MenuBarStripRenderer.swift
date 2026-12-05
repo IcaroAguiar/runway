@@ -242,6 +242,15 @@ private struct MenuBarTextStrip: View {
         HStack(spacing: Self.spacing(weekly: weekly)) {
             ForEach(content.groups, id: \.providerID) { group in
                 MenuBarSegment(group: group)
+                    .overlay(alignment: .leading) {
+                        if group.weekly?.showMark == true,
+                           group.providerID != content.groups.first?.providerID {
+                            Rectangle()
+                                .fill(Color.primary.opacity(0.32))
+                                .frame(width: 1, height: 16)
+                                .offset(x: -Self.spacing(weekly: weekly) / 2 - 0.5)
+                        }
+                    }
             }
         }
         .foregroundStyle(weekly ? Color.primary : .black)
@@ -264,8 +273,22 @@ private struct MenuBarSegment: View {
 }
 
 private struct WeeklyMenuBarSegment: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let group: MenuBarContent.Group
     let weekly: MenuBarContent.Weekly
+
+    private var lowBalanceColor: Color {
+        colorScheme == .dark
+            ? Color(red: 1, green: 0.79, blue: 0.51)
+            : Color(red: 0.45, green: 0.25, blue: 0)
+    }
+
+    private var sessionAlertColor: Color {
+        colorScheme == .dark
+            ? Color(red: 1, green: 0.70, blue: 0.75)
+            : Color(red: 0.58, green: 0.16, blue: 0.22)
+    }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -277,16 +300,16 @@ private struct WeeklyMenuBarSegment: View {
                     .foregroundStyle(.secondary)
             }
             if !group.loginRequired || weekly.alias != nil {
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: -2) {
                     if let alias = weekly.alias {
                         Text(alias)
-                            .font(.system(size: 8.5, weight: .medium))
-                            .foregroundStyle(.secondary)
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Color.primary.opacity(0.84))
                     }
                     if let metric = group.metrics.first {
                         Text(metric.value)
-                            .font(.system(size: weekly.alias == nil ? 12 : 10, weight: .bold))
-                            .foregroundStyle(weekly.lowWeeklyBalance ? Color.orange : .primary)
+                            .font(.system(size: 13, weight: .bold))
+                            .foregroundStyle(weekly.lowWeeklyBalance ? lowBalanceColor : .primary)
                     }
                 }
                 .monospacedDigit()
@@ -294,10 +317,10 @@ private struct WeeklyMenuBarSegment: View {
             if weekly.sessionExhausted {
                 Text("5 h")
                     .font(.system(size: 8, weight: .bold))
-                    .foregroundStyle(Color.red)
+                    .foregroundStyle(sessionAlertColor)
                     .padding(.horizontal, 3)
                     .padding(.vertical, 1)
-                    .background(Color.red.opacity(0.13), in: RoundedRectangle(cornerRadius: 3))
+                    .background(sessionAlertColor.opacity(0.16), in: RoundedRectangle(cornerRadius: 3))
             }
         }
         .fixedSize()

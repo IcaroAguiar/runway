@@ -41,6 +41,8 @@ final class WeeklyUsagePresentationTests: XCTestCase {
         let dark = try XCTUnwrap(MenuBarStripRenderer.presentation(for: content, style: .text, darkAppearance: true))
         XCTAssertFalse(light.image.isTemplate)
         XCTAssertFalse(dark.image === light.image)
+        XCTAssertLessThanOrEqual(light.image.size.height, 22)
+        XCTAssertLessThanOrEqual(dark.image.size.height, 22)
         XCTAssertEqual(light.toolTipRegions.count, 3)
         XCTAssertTrue(light.toolTipRegions[0].displayName.contains("5-hour limit reached"))
     }
@@ -122,6 +124,22 @@ final class WeeklyUsagePresentationTests: XCTestCase {
 
     func testColorArtworkLoadsFromTheAppBundle() {
         XCTAssertEqual(Set(UsageProviderIcon.originals.keys), ["claude", "codex", "antigravity", "cursor"])
+    }
+
+    func testCodexMarkLeavesTheMenuBarVisibleAroundTheCloud() throws {
+        let artwork = try XCTUnwrap(UsageProviderIcon.originals["codex"])
+        let image = try XCTUnwrap(artwork.cgImage(forProposedRect: nil, context: nil, hints: nil))
+        let bitmap = NSBitmapImageRep(cgImage: image)
+
+        let insetX = bitmap.pixelsWide * 18 / 100
+        let insetY = bitmap.pixelsHigh * 18 / 100
+        for x in [insetX, bitmap.pixelsWide - 1 - insetX] {
+            for y in [insetY, bitmap.pixelsHigh - 1 - insetY] {
+                XCTAssertEqual(try XCTUnwrap(bitmap.colorAt(x: x, y: y)).alphaComponent, 0)
+            }
+        }
+        let center = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: bitmap.pixelsHigh / 2))
+        XCTAssertEqual(center.alphaComponent, 1)
     }
 
     private func provider(_ id: String, family: String) -> Provider {
