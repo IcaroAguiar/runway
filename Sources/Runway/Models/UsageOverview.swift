@@ -8,13 +8,8 @@ enum QuotaWindow {
         "sparkWeekly": "spark"
     ]
 
-    static func weeklyKey(_ descriptor: WidgetDescriptor, data: WidgetData) -> String? {
-        let keys = descriptor.limitResources.map(\.key)
-        if let key = keys.first(where: { sessionByWeek[$0] != nil }) { return key }
-        guard data.kind == .percent,
-              data.periodDurationMs == MetricPeriod.weekMs || descriptor.sample.periodDurationMs == MetricPeriod.weekMs
-        else { return nil }
-        return keys.first ?? "weekly"
+    static func weeklyKey(_ descriptor: WidgetDescriptor) -> String? {
+        descriptor.limitResources.lazy.map(\.key).first { sessionByWeek[$0] != nil }
     }
 
     static func sessionKey(_ descriptor: WidgetDescriptor, data: WidgetData) -> String? {
@@ -51,13 +46,15 @@ struct UsageAccountNames {
                 let short = String(candidate.prefix(10))
                 return (provider: provider, full: displayName, short: short)
             }
-            let repeats = Dictionary(grouping: entries, by: { $0.short.lowercased() })
+            let shortLabels = Dictionary(grouping: entries, by: { $0.short.lowercased() })
+            let fullLabels = Dictionary(grouping: entries, by: { $0.full.lowercased() })
             for entry in entries {
-                let repeated = (repeats[entry.short.lowercased()]?.count ?? 0) > 1
+                let repeatedShort = (shortLabels[entry.short.lowercased()]?.count ?? 0) > 1
+                let repeatedFull = (fullLabels[entry.full.lowercased()]?.count ?? 0) > 1
                 let suffix = ProviderAccountID.hash8(entry.provider.id).prefix(4)
                 names[entry.provider.id] = Name(
-                    full: entry.full,
-                    short: repeated ? "\(entry.short.prefix(5))·\(suffix)" : entry.short
+                    full: repeatedFull ? "\(entry.full) · \(suffix)" : entry.full,
+                    short: repeatedShort || repeatedFull ? "\(entry.short.prefix(5))·\(suffix)" : entry.short
                 )
             }
         }
@@ -79,12 +76,14 @@ struct UsageOverview {
         let descriptor: WidgetDescriptor
         let data: WidgetData
         var id: String { descriptor.id }
-        var weeklyKey: String? { QuotaWindow.weeklyKey(descriptor, data: data) }
+        var weeklyKey: String? { QuotaWindow.weeklyKey(descriptor) }
         var sessionKey: String? { QuotaWindow.sessionKey(descriptor, data: data) }
     }
 
     struct Row: Identifiable {
         let label: String?
+        let shortLabel: String?
+        let poolLabel: String?
         let primary: Reading?
         let session: Reading?
         let notice: String?
@@ -101,7 +100,7 @@ struct UsageOverview {
 
     static func rows(
         provider: Provider,
-        accountName: String?,
+        accountName: UsageAccountNames.Name?,
         readings: [Reading],
         notice: String?
     ) -> [Row] {
@@ -117,14 +116,19 @@ struct UsageOverview {
                 case "sparkWeekly": pool = "Spark"
                 default: pool = nil
                 }
-                let label = [accountName, pool].compactMap { $0 }.joined(separator: " · ").nilIfEmpty
-                return Row(label: label, primary: reading, session: session,
-                           notice: index == 0 ? notice : nil, id: reading.id)
+                return Row(
+                    label: accountName?.full ?? pool, shortLabel: accountName?.short,
+                    poolLabel: accountName == nil ? nil : pool, primary: reading, session: session,
+                    notice: index == 0 ? notice : nil, id: reading.id
+                )
             }
         }
-        let primary = readings.first { $0.data.hasData && $0.data.isBounded }
-            ?? readings.first { $0.data.hasData && !$0.data.isChart }
+        let reported = readings.filter { $0.data.hasData && !$0.data.isChart }
+        let primary = reported.first { $0.descriptor.limitResources.contains { $0.key == "totalUsage" } }
+            ?? reported.first { $0.data.isBounded }
+            ?? reported.first
             ?? readings.first { !$0.data.isChart }
-        return [Row(label: accountName, primary: primary, session: nil, notice: notice, id: provider.id)]
+        return [Row(label: accountName?.full, shortLabel: accountName?.short, poolLabel: nil,
+                    primary: primary, session: nil, notice: notice, id: provider.id)]
     }
 }

@@ -64,10 +64,7 @@ private struct AllUsageCard: View {
     private func usageRow(_ row: UsageOverview.Row) -> some View {
         VStack(alignment: .leading, spacing: 5) {
             HStack(alignment: .top, spacing: 9) {
-                Text(row.label ?? row.primary.map { $0.weeklyKey == nil ? $0.descriptor.title : "Quota" } ?? "Account")
-                    .font(.system(size: 12, weight: .semibold))
-                    .lineLimit(2)
-                    .frame(width: 112, alignment: .leading)
+                rowLabel(row).frame(width: 112, alignment: .leading)
                 if let primary = row.primary {
                     reading(primary, secondary: false)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -91,6 +88,21 @@ private struct AllUsageCard: View {
         .padding(.horizontal, 11)
         .padding(.vertical, 8)
         .accessibilityElement(children: .combine)
+    }
+
+    private func rowLabel(_ row: UsageOverview.Row) -> some View {
+        let label = row.label ?? row.primary.map { $0.weeklyKey == nil ? $0.descriptor.title : "Quota" } ?? "Account"
+        return VStack(alignment: .leading, spacing: 3) {
+            ViewThatFits(in: .horizontal) {
+                Text(label).fixedSize(horizontal: true, vertical: false)
+                Text(row.shortLabel ?? label).lineLimit(2)
+            }
+            .font(.system(size: 12, weight: .semibold))
+            .accessibilityLabel(label)
+            if let pool = row.poolLabel {
+                Text(pool).font(.caption2).foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func reading(_ reading: UsageOverview.Reading, secondary: Bool) -> some View {

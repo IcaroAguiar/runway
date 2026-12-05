@@ -94,7 +94,7 @@ struct DashboardContentView: View {
                 let notice = store.headerNotice(for: group.id) ?? store.stalenessHint(for: group.id)?.label
                 return UsageOverview.rows(
                     provider: group.provider,
-                    accountName: names[group.id]?.full,
+                    accountName: names[group.id],
                     readings: readings,
                     notice: notice
                 )

@@ -150,9 +150,6 @@ final class StatusItemController: NSObject {
 
         configurePanel()
         configureStatusItem()
-        statusAppearanceObservation = statusItem.button?.observe(\.effectiveAppearance) { [weak self] _, _ in
-            Task { @MainActor [weak self] in self?.imageUpdater.update() }
-        }
         imageUpdater.update()
         applyTransparency()
 
@@ -293,6 +290,9 @@ final class StatusItemController: NSObject {
         guard let button = statusItem.button else { return }
         button.target = self
         button.action = #selector(statusButtonClicked)
+        statusAppearanceObservation = button.observe(\.effectiveAppearance) { [weak self] _, _ in
+            Task { @MainActor [weak self] in self?.imageUpdater.update() }
+        }
         // Left-click toggles the popover; right-click (or control-click) drops the context menu.
         // Both arrive through `statusButtonClicked`, which branches on the triggering event.
         button.sendAction(on: [.leftMouseUp, .rightMouseUp])

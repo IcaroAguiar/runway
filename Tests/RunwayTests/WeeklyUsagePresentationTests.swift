@@ -78,6 +78,35 @@ final class WeeklyUsagePresentationTests: XCTestCase {
         XCTAssertFalse(QuotaWindow.isExhausted(try XCTUnwrap(rows[1].session?.data)))
     }
 
+    func testModelSpecificSevenDayWindowsDoNotReplaceAccountQuota() throws {
+        let claude = provider("claude", family: "claude")
+        let fable = reading(claude, "fable", used: 80, period: MetricPeriod.weekMs)
+        let weekly = reading(claude, "weekly", used: 41, period: MetricPeriod.weekMs)
+        let session = reading(claude, "session", used: 100, period: MetricPeriod.sessionMs)
+        let cursor = provider("cursor", family: "cursor")
+        let grok = reading(cursor, "grokBot", used: 90, period: MetricPeriod.weekMs)
+        let total = reading(cursor, "totalUsage", used: 45, period: MetricPeriod.monthMs)
+        let readings = [fable, weekly, session, grok, total]
+
+        let content = MenuBarContentBuilder.buildWeekly(
+            groups: [group(claude, [fable, weekly]), group(cursor, [grok])],
+            data: { descriptor in readings.first { $0.id == descriptor.id }?.data ?? descriptor.sample },
+            title: { $0.displayName },
+            accountNames: UsageAccountNames(providers: [claude, cursor], label: { $0.displayName }, nickname: { _ in nil }),
+            sessionDescriptors: { _ in [session.descriptor] },
+            loginRequired: { _ in false }
+        )
+        XCTAssertEqual(content.groups.flatMap(\.metrics).map(\.value), ["59%"])
+        XCTAssertTrue(try XCTUnwrap(content.groups.first).hasSessionAlert)
+
+        let claudeRows = UsageOverview.rows(provider: claude, accountName: nil,
+                                            readings: [fable, weekly, session], notice: nil)
+        XCTAssertEqual(claudeRows.compactMap { $0.primary?.id }, [weekly.id])
+        let cursorRows = UsageOverview.rows(provider: cursor, accountName: nil,
+                                            readings: [grok, total], notice: nil)
+        XCTAssertEqual(cursorRows.compactMap { $0.primary?.id }, [total.id])
+    }
+
     func testShortNamesStayDistinctWhenReordered() {
         let first = provider("claude", family: "claude")
         let second = provider("claude@other", family: "claude")
@@ -87,6 +116,8 @@ final class WeeklyUsagePresentationTests: XCTestCase {
         XCTAssertNotEqual(names([first, second]).names[first.id]?.short, names([first, second]).names[second.id]?.short)
         XCTAssertEqual(names([first, second]).names[first.id]?.short, names([second, first]).names[first.id]?.short)
         XCTAssertNil(names([first]).names[first.id])
+        let identicalNames = UsageAccountNames(providers: [first, second], label: { _ in "Engineering" }, nickname: { _ in nil })
+        XCTAssertNotEqual(identicalNames.names[first.id]?.full, identicalNames.names[second.id]?.full)
     }
 
     func testColorArtworkLoadsFromTheAppBundle() {
