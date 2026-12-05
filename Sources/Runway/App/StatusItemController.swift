@@ -82,6 +82,7 @@ final class StatusItemController: NSObject {
     private let backdrop = PopoverBackdropView(cornerRadius: StatusItemController.cornerRadius)
     /// Token for the appearance-change observer; held to follow the documented removal pattern.
     private var appearanceObserver: NSObjectProtocol?
+    private var statusAppearanceObservation: NSKeyValueObservation?
     /// Corner radius of the panel surface; tuned to read like a system menu-bar popover. Shared with
     /// `DashboardView`, whose clip rounds the animated visual panel to the same shape.
     static let cornerRadius: CGFloat = 13
@@ -100,7 +101,9 @@ final class StatusItemController: NSObject {
         // Captures the status item, not `self` — no retain cycle, and no optional property just to
         // work around `[weak self]` being unavailable before `super.init()`. The button is resolved
         // lazily at each apply, so a not-yet-configured button is harmless (same as before the split).
-        self.imageUpdater = StatusItemImageUpdater(container: container) { presentation in
+        self.imageUpdater = StatusItemImageUpdater(container: container, isDark: {
+            statusItem.button?.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+        }) { presentation in
             guard let button = statusItem.button else { return false }
             button.image = presentation.image
             toolTipCoordinator.apply(
@@ -147,6 +150,9 @@ final class StatusItemController: NSObject {
 
         configurePanel()
         configureStatusItem()
+        statusAppearanceObservation = statusItem.button?.observe(\.effectiveAppearance) { [weak self] _, _ in
+            Task { @MainActor [weak self] in self?.imageUpdater.update() }
+        }
         imageUpdater.update()
         applyTransparency()
 

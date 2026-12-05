@@ -15,9 +15,7 @@ struct MenuBarStripPresentation {
     let toolTipRegions: [MenuBarToolTipRegion]
 }
 
-/// Renders the Text-style menu-bar strip (`MenuBarContent`) into a template `NSImage` for the
-/// status item's button: provider mark + bare value for a single metric, or a tight labeled stack
-/// for two. Black-on-clear so macOS tints it for light/dark; sized to its natural width.
+/// Renders the weekly strip or the compact Bars style for the status item's button.
 @MainActor
 enum MenuBarStripRenderer {
     /// Last render, memoized on (content, style). The status item is re-evaluated on every snapshot
@@ -27,6 +25,7 @@ enum MenuBarStripRenderer {
     private static var lastRender: (
         content: MenuBarContent,
         style: MenuBarStyle,
+        darkAppearance: Bool,
         presentation: MenuBarStripPresentation?
     )?
 
@@ -34,8 +33,12 @@ enum MenuBarStripRenderer {
     /// content renders nothing in that style (caller falls back to the app icon). Memoized: equal
     /// inputs return the previously rendered instance. Bars deliberately carry no regions: they
     /// flatten metrics across providers and therefore have no segment-to-account geometry to label.
-    static func presentation(for content: MenuBarContent, style: MenuBarStyle) -> MenuBarStripPresentation? {
-        if let lastRender, lastRender.style == style,
+    static func presentation(
+        for content: MenuBarContent,
+        style: MenuBarStyle,
+        darkAppearance: Bool = false
+    ) -> MenuBarStripPresentation? {
+        if let lastRender, lastRender.style == style, lastRender.darkAppearance == darkAppearance,
            lastRender.content.isRenderEquivalent(to: content, style: style)
         {
             AppLog.debug(.menubar, "strip cache hit")
@@ -45,13 +48,13 @@ enum MenuBarStripRenderer {
         let presentation: MenuBarStripPresentation?
         switch style {
         case .text:
-            presentation = textPresentation(for: content)
+            presentation = textPresentation(for: content, darkAppearance: darkAppearance)
         case .bars:
             presentation = barsImage(for: content).map {
                 MenuBarStripPresentation(image: $0, toolTipRegions: [])
             }
         }
-        lastRender = (content, style, presentation)
+        lastRender = (content, style, darkAppearance, presentation)
         return presentation
     }
 
@@ -62,9 +65,13 @@ enum MenuBarStripRenderer {
     /// glyph's normalization inset would otherwise ship as transparent margins, widening the status
     /// item past its artwork (the menu bar already pads every item, so baked-in margins read as an
     /// extra-large gap next to neighboring items).
-    private static func textPresentation(for content: MenuBarContent) -> MenuBarStripPresentation? {
+    private static func textPresentation(
+        for content: MenuBarContent, darkAppearance: Bool
+    ) -> MenuBarStripPresentation? {
         guard !content.isEmpty else { return nil }
-        let renderer = ImageRenderer(content: MenuBarTextStrip(content: content))
+        let focused = content.groups.contains { $0.weekly != nil }
+        let renderer = ImageRenderer(content: MenuBarTextStrip(content: content, weekly: focused)
+            .environment(\.colorScheme, darkAppearance ? .dark : .light))
         renderer.scale = 2
         guard let rendered = renderer.cgImage else { return nil }
         let cgImage = trimmedToVisibleContent(rendered) ?? rendered
@@ -72,31 +79,32 @@ enum MenuBarStripRenderer {
             cgImage: cgImage,
             size: NSSize(width: CGFloat(cgImage.width) / renderer.scale, height: CGFloat(cgImage.height) / renderer.scale)
         )
-        image.isTemplate = true
+        image.isTemplate = !focused
         image.accessibilityDescription = content.accessibilityText
         return MenuBarStripPresentation(
             image: image,
-            toolTipRegions: textToolTipRegions(for: content, imageSize: image.size)
+            toolTipRegions: textToolTipRegions(for: content, imageSize: image.size, weekly: focused)
         )
     }
 
     /// Measures each segment using the exact view shared by the flattened strip, then partitions the
-    /// final trimmed image at the midpoint of each 11-point inter-segment gap. Scaling the natural
+    /// final trimmed image at the midpoint of each inter-segment gap. Scaling the natural
     /// widths back onto the trimmed image absorbs the small transparent edge crop without changing the
     /// strip renderer or leaving dead hover gaps between adjacent accounts.
     private static func textToolTipRegions(
         for content: MenuBarContent,
-        imageSize: NSSize
+        imageSize: NSSize,
+        weekly: Bool
     ) -> [MenuBarToolTipRegion] {
         guard !content.groups.isEmpty, imageSize.width > 0 else { return [] }
         let widths = content.groups.compactMap { group -> CGFloat? in
-            let renderer = ImageRenderer(content: MenuBarTextSegment(group: group))
+            let renderer = ImageRenderer(content: MenuBarSegment(group: group))
             renderer.scale = 2
             return renderer.cgImage.map { CGFloat($0.width) / renderer.scale }
         }
         guard widths.count == content.groups.count else { return [] }
 
-        let spacing = MenuBarTextStrip.segmentSpacing
+        let spacing = MenuBarTextStrip.spacing(weekly: weekly)
         let naturalWidth = widths.reduce(0, +) + spacing * CGFloat(max(0, widths.count - 1))
         guard naturalWidth > 0 else { return [] }
         let scale = imageSize.width / naturalWidth
@@ -111,8 +119,9 @@ enum MenuBarStripRenderer {
                 ? imageSize.width
                 : (segmentX + width + spacing / 2) * scale
             segmentX += width + spacing
+            let tooltip = group.hasSessionAlert ? "\(group.displayName) · 5-hour limit reached" : group.displayName
             return MenuBarToolTipRegion(
-                displayName: group.displayName,
+                displayName: tooltip,
                 rect: CGRect(x: minX, y: 0, width: max(0, maxX - minX), height: imageSize.height)
             )
         }
@@ -225,17 +234,72 @@ private struct MenuBarPrivacyLabel: View {
 
 private struct MenuBarTextStrip: View {
     let content: MenuBarContent
-    static let segmentSpacing: CGFloat = 11
+    let weekly: Bool
+
+    static func spacing(weekly: Bool) -> CGFloat { weekly ? 7 : 11 }
 
     var body: some View {
-        HStack(spacing: Self.segmentSpacing) {
+        HStack(spacing: Self.spacing(weekly: weekly)) {
             ForEach(content.groups, id: \.providerID) { group in
-                MenuBarTextSegment(group: group)
+                MenuBarSegment(group: group)
             }
         }
-        .foregroundStyle(.black)
+        .foregroundStyle(weekly ? Color.primary : .black)
         .padding(.horizontal, 2)
         .padding(.vertical, 1)
+        .fixedSize()
+    }
+}
+
+private struct MenuBarSegment: View {
+    let group: MenuBarContent.Group
+
+    var body: some View {
+        if let weekly = group.weekly {
+            WeeklyMenuBarSegment(group: group, weekly: weekly)
+        } else {
+            MenuBarTextSegment(group: group)
+        }
+    }
+}
+
+private struct WeeklyMenuBarSegment: View {
+    let group: MenuBarContent.Group
+    let weekly: MenuBarContent.Weekly
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if weekly.showMark {
+                UsageProviderIcon(source: group.icon).frame(width: 16, height: 16)
+            }
+            if group.loginRequired {
+                Image(systemName: "key").font(.system(size: 9))
+                    .foregroundStyle(.secondary)
+            }
+            if !group.loginRequired || weekly.alias != nil {
+                VStack(alignment: .leading, spacing: 0) {
+                    if let alias = weekly.alias {
+                        Text(alias)
+                            .font(.system(size: 8.5, weight: .medium))
+                            .foregroundStyle(.secondary)
+                    }
+                    if let metric = group.metrics.first {
+                        Text(metric.value)
+                            .font(.system(size: weekly.alias == nil ? 12 : 10, weight: .bold))
+                            .foregroundStyle(weekly.lowWeeklyBalance ? Color.orange : .primary)
+                    }
+                }
+                .monospacedDigit()
+            }
+            if weekly.sessionExhausted {
+                Text("5 h")
+                    .font(.system(size: 8, weight: .bold))
+                    .foregroundStyle(Color.red)
+                    .padding(.horizontal, 3)
+                    .padding(.vertical, 1)
+                    .background(Color.red.opacity(0.13), in: RoundedRectangle(cornerRadius: 3))
+            }
+        }
         .fixedSize()
     }
 }

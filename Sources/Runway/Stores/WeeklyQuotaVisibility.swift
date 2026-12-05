@@ -2,13 +2,6 @@
 enum WeeklyQuotaVisibility {
     private static let weeklyKeys: Set<String> = ["weekly", "geminiWeekly", "nonGeminiWeekly", "sparkWeekly"]
 
-    /// A bounded metric with real data whose usage has reached its limit.
-    private static func isExhausted(_ value: WidgetData) -> Bool {
-        guard value.hasData, let limit = value.limit, limit > 0,
-              value.used.isFinite, limit.isFinite else { return false }
-        return value.used >= limit
-    }
-
     /// A shared weekly limit blocks the account. Separate pools only dim the icon when every
     /// pinned metric belongs to an exhausted pool, leaving other usable pools visible.
     static func menuBarIsExhausted(
@@ -17,7 +10,7 @@ enum WeeklyQuotaVisibility {
         data: (WidgetDescriptor) -> WidgetData
     ) -> Bool {
         let exhausted = Set(descriptors.flatMap { descriptor -> [String] in
-            guard isExhausted(data(descriptor)) else { return [] }
+            guard QuotaWindow.isExhausted(data(descriptor)) else { return [] }
             return descriptor.limitResources.map(\.key)
         })
         if exhausted.contains("weekly") { return true }
@@ -33,7 +26,7 @@ enum WeeklyQuotaVisibility {
 
     /// Presentation copy only: preserve raw quota values for filtering, pins, and the local API.
     static func presentation(_ data: WidgetData, descriptor: WidgetDescriptor) -> WidgetData {
-        guard isExhausted(data),
+        guard QuotaWindow.isExhausted(data),
               let key = descriptor.limitResources.first(where: { weeklyKeys.contains($0.key) })?.key
         else { return data }
         var result = data
@@ -55,7 +48,7 @@ enum WeeklyQuotaVisibility {
         let exhaustedKeys = Set(group.alwaysShownWidgets.compactMap { widget -> String? in
             guard let metric = descriptor(widget),
                   let key = metric.limitResources.first(where: { weeklyKeys.contains($0.key) })?.key,
-                  isExhausted(data(metric))
+                  QuotaWindow.isExhausted(data(metric))
             else { return nil }
             return key
         })

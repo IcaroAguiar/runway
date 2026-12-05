@@ -2,7 +2,7 @@
 
 AI coding agents keep memory and instruction files on disk: Claude Code's per-project memories, Codex's `AGENTS.md`, Gemini's `GEMINI.md`, and so on. The Memory window finds every memory home on your Mac, shows what is inside, and lets you read, edit, create, and delete the files. Everything happens on your Mac. Nothing is sent anywhere.
 
-Open it from the popover footer's **gear** menu (**Memory**), with ⌘M while the popover is showing, or by right-clicking the menu bar icon and choosing **Memory**. It opens in its own resizable window, remembers its size and position, and closes with the red close button, Esc, ⌘W, or ⌘Q. ⌘Q closes only this window. Runway keeps running in the menu bar. Like Settings, the window only exists while it is open.
+Open it from the popover's **Options** menu (**Memory**), with ⌘M while the popover is showing, or by right-clicking the menu bar icon and choosing **Memory**. It opens in its own resizable window, remembers its size and position, and closes with the red close button, Esc, ⌘W, or ⌘Q. ⌘Q closes only this window. Runway keeps running in the menu bar. Like Settings, the window only exists while it is open.
 
 Discovery does not depend on which providers you have on in Runway. If a harness left memory files on disk, they appear, even if you are logged out of that tool. Harnesses with nothing on disk do not show up. The **Refresh** button re-scans. If a scan runs out of time or some folders cannot be read, the sidebar says so instead of presenting a partial list as complete.
 

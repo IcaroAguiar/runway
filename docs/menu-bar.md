@@ -18,18 +18,20 @@ Star a metric from any row's right-click menu, or from the star beside a metric 
 
 Settings → Appearance → Icon Style:
 
-- **Text**: provider icon plus values. Two starred metrics from the same provider stack as a labeled pair. Hover an account segment to see that card's current name.
-- **Bars**: a compact glyph with the first four starred metrics that have a limit. Metrics without limits only appear in Text style.
+- **Weekly** shows the first starred weekly reading that has data for each account. Accounts share a provider icon and show a short name when more than one account for that provider is enabled. To choose a short name, rename the card in Customize. Hover a reading to see its full account name.
+- **Bars** shows a compact glyph with the first four starred metrics that have a limit.
+
+Claude, Codex, Antigravity, and Cursor use their original artwork in All Usage. The Weekly strip also uses the original marks for providers it shows. The marks come from [Claude](https://claude.ai/favicon.svg), [Google's Antigravity press assets](https://antigravity.google/press?app=antigravity), and the Codex and Cursor macOS app icons.
 
 ## Login unavailable
 
-A pinned account with an expired, invalid, missing, or unreadable login stays in the menu bar as a faded provider icon with no values, even when no usage has loaded. This also applies when a login failure leaves cached usage or local spend history available. Both Text and Bars styles restore the normal icon and values after a successful refresh. Open the dashboard for the login notice and recovery steps. Unpinned and disabled accounts stay hidden. Temporary network failures do not count as login failures and cannot clear an already-known login failure.
+In Weekly style, an account with a starred weekly metric shows a key instead of a value while its login is unavailable. In Bars style, a starred account keeps a faded icon without values. Open All Usage for the login notice and More Details for recovery. A successful refresh restores the readings. Temporary network failures do not count as login failures or clear a known login failure.
 
-## Exhausted weekly usage
+## Exhausted quota
 
-When an account has used all of its weekly allowance, its menu-bar segment becomes a faded provider icon with no values. In Bars style, its bars are replaced by the faded icon beside any remaining active bars. The icon and values return to normal after a refresh reports available usage. Your stars stay saved, and Weekly does not need to be starred or Always Visible for this to work.
+Weekly style keeps the weekly reading visible at its limit. If the corresponding five-hour window is exhausted, the strip adds a **5 h** badge. The five-hour reset time appears beside the five-hour reading in All Usage. Separate pools, such as Antigravity's Gemini and Claude & GPT, have separate windows.
 
-Independent model pools (Antigravity and Codex Spark) fade the icon only when all currently rendered starred metrics belong to exhausted pools. Dormant pins and pins beyond the two-value display limit do not count as usable alternatives. Other usable starred pools keep their values. Open the dashboard for the exhaustion message and reset time.
+In Bars style, a shared weekly limit replaces the account's bars with a faded icon. For independent pools, the icon fades when all rendered starred metrics belong to exhausted pools. Other usable starred pools retain their values.
 
 ## Hiding usage while screen sharing
 
@@ -59,4 +61,4 @@ On macOS 27 and later this recovery is off. The system folds items that do not f
 
 ## What the strip shows
 
-The strip only renders real data. A starred metric with nothing fetched yet is skipped. A provider whose stars all lack data disappears, icon included, unless it needs a login or its shared weekly allowance is exhausted—in those cases its faded icon stays visible. An exhausted weekly allowance instead keeps a faded icon and temporarily hides its values. When nothing has data, the strip shows the app icon. Stars follow your Customize order: Always Visible metrics first, then On Demand ones. A metric can be starred whether it is Always Visible or On Demand.
+The strip follows Customize order. Weekly shows only starred weekly readings that have data. A five-hour star remains available to Bars and does not add a second reading to Weekly. A provider without a starred weekly limit, such as a billing-cycle-only provider, shows its usage in All Usage and can still be starred for Bars. If there is nothing to display, the app shows the Runway icon.

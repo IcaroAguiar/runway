@@ -34,13 +34,12 @@ final class PanelHeightCoordinator {
         recomposeIdeal(for: screen)
     }
 
-    /// Sum a screen's measured content and fixed chrome into its ideal panel height. The dashboard
-    /// shows no top bar; Customize shows no footer. A zero/absent scroll content leaves the ideal unset
+    /// Sum a screen's measured content and fixed chrome into its ideal panel height. Customize shows no footer. A zero/absent scroll content leaves the ideal unset
     /// (not yet measured), so the view keeps the controller's opening guess until a real measurement
     /// lands.
     private func recomposeIdeal(for screen: PopoverScreen) {
         guard let content = measuredScrollContent[screen], content > 0 else { return }
-        let topBar: CGFloat = screen == .dashboard ? 0 : topBarHeight
+        let topBar = topBarHeight
         let footer: CGFloat = screen == .customize ? 0 : footerHeight
         measuredIdeal[screen] = topBar + footer + content
     }
