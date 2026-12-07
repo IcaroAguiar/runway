@@ -14,7 +14,7 @@ extension MenuBarContentBuilder {
             var showMark = true
             return family.compactMap { group -> MenuBarContent.Group? in
                 let weekly = group.metrics.map { UsageOverview.Reading(descriptor: $0, data: data($0)) }
-                    .filter { $0.weeklyKey != nil }
+                    .filter { $0.weeklyKey != nil || QuotaWindow.isGrokBot($0.descriptor) }
                 let needsLogin = loginRequired(group.id)
                 guard let chosen = weekly.first(where: { $0.data.hasData }) ?? (needsLogin ? weekly.first : nil) else {
                     return nil
@@ -28,10 +28,11 @@ extension MenuBarContentBuilder {
                 } == true
                 let mark = showMark
                 showMark = false
+                let isGrokBot = QuotaWindow.isGrokBot(chosen.descriptor)
                 return MenuBarContent.Group(
                     providerID: group.id,
-                    displayName: title(group.provider),
-                    icon: group.provider.icon,
+                    displayName: isGrokBot ? "Grok Bot" : title(group.provider),
+                    icon: isGrokBot ? .providerMark("grok") : group.provider.icon,
                     metrics: needsLogin ? [] : [resolve(chosen.descriptor, chosen.data)],
                     loginRequired: needsLogin,
                     weekly: .init(

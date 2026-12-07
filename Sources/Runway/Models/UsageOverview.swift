@@ -12,6 +12,10 @@ enum QuotaWindow {
         descriptor.limitResources.lazy.map(\.key).first { sessionByWeek[$0] != nil }
     }
 
+    static func isGrokBot(_ descriptor: WidgetDescriptor) -> Bool {
+        descriptor.limitResources.contains { $0.key == "grokBot" }
+    }
+
     static func sessionKey(_ descriptor: WidgetDescriptor, data: WidgetData) -> String? {
         guard data.kind == .percent else { return nil }
         let period = data.periodDurationMs ?? descriptor.sample.periodDurationMs
@@ -77,7 +81,15 @@ struct UsageOverview {
         let data: WidgetData
         var id: String { descriptor.id }
         var weeklyKey: String? { QuotaWindow.weeklyKey(descriptor) }
+        var isWeeklyQuota: Bool { weeklyKey != nil || QuotaWindow.isGrokBot(descriptor) }
         var sessionKey: String? { QuotaWindow.sessionKey(descriptor, data: data) }
+    }
+
+    struct GroupInput {
+        let provider: Provider
+        let accountName: UsageAccountNames.Name?
+        let readings: [Reading]
+        let notice: String?
     }
 
     struct Row: Identifiable {
@@ -130,5 +142,76 @@ struct UsageOverview {
             ?? readings.first { !$0.data.isChart }
         return [Row(label: accountName?.full, shortLabel: accountName?.short, poolLabel: nil,
                     primary: primary, session: nil, notice: notice, id: provider.id)]
+    }
+
+    static func sections(groups: [GroupInput]) -> [Section] {
+        var grokBotRows: [Row] = []
+        var sections: [Section] = []
+        var cursorSectionIndex: Int?
+
+        for family in groupByProvider(groups, provider: \.provider) {
+            guard let first = family.first?.provider else { continue }
+            let familyID = ProviderAccountID.family(of: first.id)
+            let rows = family.flatMap { group -> [Row] in
+                let grokBots = group.readings.filter {
+                    QuotaWindow.isGrokBot($0.descriptor) && $0.data.hasData
+                }
+                for reading in grokBots {
+                    grokBotRows.append(Row(
+                        label: "Grok Bot",
+                        shortLabel: nil,
+                        poolLabel: nil,
+                        primary: reading,
+                        session: nil,
+                        notice: nil,
+                        id: reading.id
+                    ))
+                }
+                let remaining = group.readings.filter { !QuotaWindow.isGrokBot($0.descriptor) }
+                guard !remaining.isEmpty || grokBots.isEmpty else { return [] }
+                return Self.rows(
+                    provider: group.provider,
+                    accountName: group.accountName,
+                    readings: remaining,
+                    notice: group.notice
+                )
+            }
+            guard !rows.isEmpty else { continue }
+            if familyID == "cursor" {
+                cursorSectionIndex = sections.count
+            }
+            sections.append(Section(
+                id: familyID,
+                title: ProviderAccountID.familyDisplayName(familyID) ?? first.displayName,
+                icon: first.icon,
+                rows: rows
+            ))
+        }
+
+        if !grokBotRows.isEmpty {
+            if let grokIndex = sections.firstIndex(where: { $0.id == "grok" }) {
+                let existing = sections[grokIndex]
+                sections[grokIndex] = Section(
+                    id: existing.id,
+                    title: existing.title,
+                    icon: existing.icon,
+                    rows: existing.rows + grokBotRows
+                )
+            } else {
+                let grokSection = Section(
+                    id: "grok",
+                    title: "Grok",
+                    icon: .providerMark("grok"),
+                    rows: grokBotRows
+                )
+                if let cursorIndex = cursorSectionIndex {
+                    sections.insert(grokSection, at: cursorIndex + 1)
+                } else {
+                    sections.append(grokSection)
+                }
+            }
+        }
+
+        return sections
     }
 }

@@ -18,7 +18,7 @@ Star a metric from any row's right-click menu, or from the star beside a metric 
 
 Settings → Appearance → Icon Style:
 
-- **Weekly** shows the first starred weekly reading that has data for each account. Accounts share a provider icon and show a short name when more than one account for that provider is enabled. To choose a short name, rename the card in Customize. Without a rename, Runway uses Me for the default account and abbreviates login labels for other accounts. Hover a reading to see its full account name.
+- **Weekly** shows the first starred weekly reading that has data for each account (including Cursor's Grok Bot weekly allowance under the Grok mark when starred). Accounts share a provider icon and show a short name when more than one account for that provider is enabled. To choose a short name, rename the card in Customize. Without a rename, Runway uses Me for the default account and abbreviates login labels for other accounts. Hover a reading to see its full account name.
 - **Bars** shows a compact glyph with the first four starred metrics that have a limit.
 
 Claude, Codex, Antigravity, and Cursor use their original artwork in All Usage. The Weekly strip also uses the original marks for providers it shows. The marks come from [Claude](https://claude.ai/favicon.svg), [Google's Antigravity press assets](https://antigravity.google/press?app=antigravity), the Codex cloud in the ChatGPT desktop app, and the Cursor macOS app icon.

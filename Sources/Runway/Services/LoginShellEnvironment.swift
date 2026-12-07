@@ -115,12 +115,15 @@ final class LoginShellEnvironment: @unchecked Sendable {
         let shell = ProcessInfo.processInfo.environment["SHELL"]?.nilIfEmpty ?? "/bin/zsh"
         // `-i -l -c`: interactive + login so both rc files (.zshrc/.bashrc) and profile files
         // (.zprofile/.bash_profile) are sourced; `env -0` emits NUL-separated `KEY=VALUE`, robust
-        // against values that contain newlines.
+        // against values that contain newlines. Strip identity-override keys before launching the
+        // shell so transient parent-process exports (e.g., launching from a work terminal with
+        // `CLAUDE_CONFIG_DIR` or `CODEX_HOME` set) never poison `runway.shellEnvSnapshot.v1`.
         let command = "printf '%s\\0' \(Self.beginMarker); /usr/bin/env -0; printf '%s\\0' \(Self.endMarker)"
+        let arguments = ShellEnvironmentSnapshot.capturedKeys.flatMap { ["-u", $0] } + [shell, "-ilc", command]
         do {
             let result = try runner.run(
-                executable: shell,
-                arguments: ["-ilc", command],
+                executable: "/usr/bin/env",
+                arguments: arguments,
                 environment: [:],
                 timeout: Self.captureTimeout
             )

@@ -1,6 +1,6 @@
 # Dashboard
 
-The menu bar icon opens **All Usage**. Providers are grouped by name and accounts keep separate readings. The weekly quota is prominent, and a reported five-hour quota appears in its own column with its own reset. Providers with other quotas or balances show a current reading.
+The menu bar icon opens **All Usage**. Providers are grouped by name and accounts keep separate readings. The weekly quota is prominent, and a reported five-hour quota appears in its own column with its own reset. Providers with other quotas or balances show a current reading, and Cursor accounts with Grok Bot access show Grok Bot under **Grok** with the Grok icon.
 
 Open **More Details** for plans, every enabled metric, Total Spend, history, and the card controls.
 

@@ -86,26 +86,16 @@ struct DashboardContentView: View {
         let store = container.dataStore
         let groups = layout.displayGroups(matching: store.isMetricApplicable)
         let names = container.usageAccountNames.names
-        return groupByProvider(groups, provider: \.provider).compactMap { family in
-            guard let first = family.first?.provider else { return nil }
-            let rows = family.flatMap { group in
-                let descriptors = group.widgets.compactMap(layout.descriptor(for:))
-                let readings = descriptors.map { UsageOverview.Reading(descriptor: $0, data: store.data(for: $0)) }
-                let notice = store.headerNotice(for: group.id) ?? store.stalenessHint(for: group.id)?.label
-                return UsageOverview.rows(
-                    provider: group.provider,
-                    accountName: names[group.id],
-                    readings: readings,
-                    notice: notice
-                )
-            }
-            return UsageOverview.Section(
-                id: ProviderAccountID.family(of: first.id),
-                title: ProviderAccountID.familyDisplayName(ProviderAccountID.family(of: first.id))
-                    ?? first.displayName,
-                icon: first.icon,
-                rows: rows
+        return UsageOverview.sections(groups: groups.map { group in
+            let descriptors = group.widgets.compactMap(layout.descriptor(for:))
+            let readings = descriptors.map { UsageOverview.Reading(descriptor: $0, data: store.data(for: $0)) }
+            let notice = store.headerNotice(for: group.id) ?? store.stalenessHint(for: group.id)?.label
+            return UsageOverview.GroupInput(
+                provider: group.provider,
+                accountName: names[group.id],
+                readings: readings,
+                notice: notice
             )
-        }
+        })
     }
 }
