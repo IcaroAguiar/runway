@@ -33,6 +33,8 @@ final class ClaudeProvider: ProviderRuntime {
     /// Last-good live usage, the rate-limit cooldown, and the launch-cached limits that stand in
     /// for last-good usage on a relaunch's first 429.
     var liveUsageCache = ClaudeLiveUsageCache()
+    /// The throttled rate-limit header probe's last result (long-lived token candidate only).
+    var headerLimitsCache = ClaudeHeaderLimitsCache()
     /// The account the state file named for the login behind the snapshot this refresh returns
     /// (its limits, or just its plan badge), so the cache entry is stamped with that account. `nil`
     /// when the pass read none for that login: no login, or one the state file does not describe.
@@ -146,7 +148,15 @@ final class ClaudeProvider: ProviderRuntime {
             }
         }
         let hasLiveUsageCandidate = candidates.contains {
-            authStore.liveUsageAvailability($0) == .available
+            let availability = authStore.liveUsageAvailability($0)
+            return availability == .available || availability == .rateLimitHeaders
+        }
+        // Runway's long-lived token item exists but hasn't been loaded (or was declined) and no stored
+        // login can read limits: offer the Connect affordance rather than a spend-only or warning card.
+        if !candidates.contains(where: { authStore.liveUsageAvailability($0) == .available }),
+           let prompt = longLivedTokenPrompt(credentialLoad)
+        {
+            return prompt
         }
         let desktopFallbackWarning: (message: String, isConnectPrompt: Bool)? = if !hasLiveUsageCandidate {
             switch credentialLoad.desktopStatus {
@@ -193,7 +203,17 @@ final class ClaudeProvider: ProviderRuntime {
         // through to the next rather than failing the whole refresh; any non-auth error (rate limit,
         // request/transport failure) surfaces immediately so a real outage is never masked as a retry.
         var lastFallbackError: ClaudeAuthError?
+        // A candidate that cannot read limits (an inference-only environment token, or a login without
+        // `user:profile`) yields to the long-lived token behind it, which can.
+        let hasHeaderCandidate = candidates.contains { authStore.liveUsageAvailability($0) == .rateLimitHeaders }
         for state in candidates {
+            if hasHeaderCandidate {
+                let availability = authStore.liveUsageAvailability(state)
+                if availability == .inferenceOnlyToken || availability == .missingProfileScope {
+                    AppLog.info(LogTag.auth("claude"), "\(state.source.label) cannot read limits; trying the long-lived token")
+                    continue
+                }
+            }
             // The environment token cannot read subscription usage. If a CLI login was rejected, try
             // Desktop before this spend-only fallback can turn the refresh into a false success.
             if !forceDesktopFallback,
@@ -215,6 +235,9 @@ final class ClaudeProvider: ProviderRuntime {
                 return ProviderSnapshot.error(provider: provider, error: error)
             }
         }
+        if lastFallbackError != nil, let prompt = longLivedTokenPrompt(credentialLoad) {
+            return prompt
+        }
         if !forceDesktopFallback,
            lastFallbackError != nil,
            credentialLoad.desktopStatus == .notChecked
@@ -226,6 +249,19 @@ final class ClaudeProvider: ProviderRuntime {
             lastFallbackError ?? ClaudeAuthError.notLoggedIn,
             renewalState: candidates.first
         )
+    }
+
+    /// The Connect prompt (or denial error) for Runway's long-lived token item, when it exists but could
+    /// not be loaded. Only an explicit manual refresh reads it.
+    private func longLivedTokenPrompt(_ load: ClaudeCredentialLoad) -> ProviderSnapshot? {
+        switch load.longLivedTokenStatus {
+        case .connectRequired:
+            ProviderSnapshot.connectPrompt(provider: provider, error: ClaudeAuthError.longLivedTokenConnectRequired)
+        case .permissionDenied:
+            ProviderSnapshot.error(provider: provider, error: ClaudeAuthError.longLivedTokenPermissionDenied)
+        case .resolved, .unavailable:
+            nil
+        }
     }
 
     /// API-key-only (or otherwise unauthenticated) installs still have local session logs. Serve those
@@ -309,6 +345,13 @@ final class ClaudeProvider: ProviderRuntime {
             AppLog.warn(LogTag.plugin("claude"), "live usage unavailable: credential lacks the user:profile scope (inference-only token); re-login with `claude` to restore session/weekly limits")
             warning = ClaudeUsageMapper.missingProfileScopeWarning
             loginRequired = true
+        case .rateLimitHeaders:
+            // A long-lived token: no usage endpoint, but a throttled one-token probe reports the
+            // session and weekly windows in its response headers.
+            mapped = try await fetchHeaderLimits(state: state)
+            warning = mapped.warning
+            warningAction = mapped.warningAction
+            loginRequired = warningAction == .wait ? nil : false
         case .inferenceOnlyToken:
             // An explicit CLAUDE_CODE_OAUTH_TOKEN is inference-only by design; nothing to fetch and nothing
             // to nag about — the spend tiles still load below.
@@ -481,7 +524,7 @@ final class ClaudeProvider: ProviderRuntime {
         switch state.source {
         case .keychainCurrentUser(let service): key = "keychain:\(service)"
         case .file: key = "file"
-        case .keychainLegacy, .desktop, .environment: return nil
+        case .keychainLegacy, .desktop, .environment, .longLivedToken: return nil
         }
         if let until = tokenRenewalCooldownUntil[key], now() < until {
             return nil

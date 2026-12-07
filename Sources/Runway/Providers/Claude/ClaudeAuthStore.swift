@@ -21,6 +21,9 @@ struct ClaudeCredentialState: Hashable, Sendable {
         case keychainLegacy(service: String)
         case desktop
         case environment
+        /// The user-provisioned long-lived token Runway reads from its own Keychain item (see
+        /// `ClaudeAuthStore.longLivedTokenService`). It reads limits from rate-limit headers.
+        case longLivedToken
 
         /// Log-safe source kind — NEVER the keychain service name or any token.
         var label: String {
@@ -30,6 +33,7 @@ struct ClaudeCredentialState: Hashable, Sendable {
             case .keychainLegacy: "keychainLegacy"
             case .desktop: "desktop"
             case .environment: "environment"
+            case .longLivedToken: "longLivedToken"
             }
         }
     }
@@ -128,6 +132,9 @@ struct ClaudeCredentialLoad: Sendable {
     /// Automatic refreshes carry protected or inconclusive Keychain state to the provider instead of
     /// opening a macOS password dialog or silently selecting a lower-priority credential.
     var keychainAccessStatus: ClaudeKeychainAccessStatus
+    /// The same verdict for Runway's own long-lived token item, which only matters once no stored
+    /// login can read limits. Left `.resolved` when the item is absent or was not consulted.
+    var longLivedTokenStatus: ClaudeKeychainAccessStatus = .resolved
 }
 
 enum ClaudeAuthError: Error, LocalizedError, Equatable {
@@ -142,6 +149,10 @@ enum ClaudeAuthError: Error, LocalizedError, Equatable {
     case desktopPermissionDenied
     case desktopTokenExpired
     case desktopCredentialsUnavailable
+    /// Runway's long-lived token item exists but hasn't been loaded into this process — the neutral
+    /// connect prompt, like `codeConnectRequired`.
+    case longLivedTokenConnectRequired
+    case longLivedTokenPermissionDenied
     case loginRenewalRequired
     case invalidOAuthURL(String)
 
@@ -163,6 +174,10 @@ enum ClaudeAuthError: Error, LocalizedError, Equatable {
             return "Claude Desktop login is stale. Open Claude Desktop, then refresh Runway."
         case .desktopCredentialsUnavailable:
             return "Claude Desktop login couldn't be read. Open Claude Desktop, then try again."
+        case .longLivedTokenConnectRequired:
+            return "Claude long-lived token found. Connect to load it; if macOS asks, choose Always Allow to avoid future dialogs."
+        case .longLivedTokenPermissionDenied:
+            return "Keychain access to the Claude long-lived token was declined. Refresh and choose Always Allow when macOS asks."
         case .loginRenewalRequired:
             return "Claude login needs renewal. Open Claude Code, then refresh Runway."
         case .invalidOAuthURL(let value):
@@ -182,7 +197,7 @@ enum ClaudeAuthError: Error, LocalizedError, Equatable {
             return true
         case .notLoggedIn, .codeConnectRequired, .codePermissionDenied, .codeCredentialsUnavailable,
              .desktopConnectRequired, .desktopPermissionDenied, .desktopCredentialsUnavailable,
-             .invalidOAuthURL:
+             .longLivedTokenConnectRequired, .longLivedTokenPermissionDenied, .invalidOAuthURL:
             return false
         }
     }
@@ -289,6 +304,16 @@ struct ClaudeAuthStore: Sendable {
                 stored[0].profileRateLimitTier = plan.rateLimitTier
             }
         }
+        // Runway's own long-lived token item is consulted only once Claude Code's keychain is
+        // conclusively resolved, so a denied or pending Claude Code read never chains into a second
+        // dialog. It sits behind every stored login: a working `user:profile` login still wins.
+        let tokenLoad = storedLoad.keychainAccessStatus == .resolved
+            ? loadLongLivedToken(
+                allowInteraction: allowKeychainInteraction,
+                base: stored.first,
+                includeProfileTier: includeProfileTier
+            )
+            : LongLivedTokenLoad(candidate: nil, accessStatus: .resolved)
         var desktopStatus: ClaudeDesktopCredentialStatus = .notChecked
         // A working CLI login remains the source of truth and avoids a second Keychain prompt. Desktop
         // is a fallback for people who only use the native app (or whose stored CLI login lacks profile
@@ -300,7 +325,9 @@ struct ClaudeAuthStore: Sendable {
             // auth error instead of converting it to a generic "not logged in" result.
             desktopStatus = .notFound
         }
-        let hasUsableCLILogin = stored.contains {
+        // The long-lived token counts as a working login: it reads limits, so Desktop (and its
+        // second Keychain dialog) is not consulted for it.
+        let hasUsableCLILogin = tokenLoad.candidate != nil || stored.contains {
             $0.hasUsableAccessToken && liveUsageAvailability($0) == .available
         }
         // Once Claude Code access is unresolved, its higher-priority result will win in the provider.
@@ -321,11 +348,15 @@ struct ClaudeAuthStore: Sendable {
             }
         }
 
-        let candidates = applyingEnvironmentToken(to: stored)
+        var candidates = applyingEnvironmentToken(to: stored)
+        if let tokenCandidate = tokenLoad.candidate {
+            candidates.append(tokenCandidate)
+        }
         return ClaudeCredentialLoad(
             candidates: candidates,
             desktopStatus: desktopStatus,
-            keychainAccessStatus: storedLoad.keychainAccessStatus
+            keychainAccessStatus: storedLoad.keychainAccessStatus,
+            longLivedTokenStatus: tokenLoad.accessStatus
         )
     }
 
@@ -347,7 +378,8 @@ struct ClaudeAuthStore: Sendable {
             case .resolved:
                 break
             }
-            if load.candidates.contains(where: \.hasUsableAccessToken) {
+            // Runway's own token item never seeds a card by itself: only Claude Code's sources do.
+            if load.candidates.contains(where: { $0.hasUsableAccessToken && $0.source != .longLivedToken }) {
                 return true
             }
             switch load.desktopStatus {
@@ -373,7 +405,7 @@ struct ClaudeAuthStore: Sendable {
             true
         case .keychainCurrentUser(let service), .keychainLegacy(let service):
             service == keychainServiceCandidates().first
-        case .desktop, .environment:
+        case .desktop, .environment, .longLivedToken:
             false
         }
     }
@@ -432,6 +464,9 @@ struct ClaudeAuthStore: Sendable {
         /// A stored login whose granted scopes lack `user:profile`. The usage endpoint would reject it,
         /// so the session/weekly bars can't load until the user signs in again with `claude`.
         case missingProfileScope
+        /// Runway's long-lived token (`.longLivedToken`): it can't read the usage endpoint, but a tiny
+        /// Messages call returns the session and weekly windows in its rate-limit response headers.
+        case rateLimitHeaders
     }
 
     /// The required scope for the usage endpoint. A credential missing it can authenticate for inference
@@ -440,6 +475,7 @@ struct ClaudeAuthStore: Sendable {
 
     func liveUsageAvailability(_ state: ClaudeCredentialState) -> LiveUsageAvailability {
         if state.inferenceOnly { return .inferenceOnlyToken }
+        if state.source == .longLivedToken { return .rateLimitHeaders }
         // Older credentials predate the scopes field; treat an absent/empty list as "unknown, allow" so
         // we don't suppress usage for tokens that actually carry the access (and would 403 loudly if not).
         guard let scopes = state.oauth.scopes, !scopes.isEmpty else { return .available }
@@ -559,6 +595,15 @@ struct ClaudeAuthStore: Sendable {
             throw ClaudeAuthError.invalidOAuthURL(usageURLString)
         }
         return usageURL
+    }
+
+    /// Where the rate-limit header probe goes: the Messages API on the same base as the usage endpoint.
+    func messagesEndpoint() throws -> URL {
+        let messagesURLString = "\(resolveOAuthEndpoints().baseAPI)/v1/messages?beta=true"
+        guard let messagesURL = URL(string: messagesURLString) else {
+            throw ClaudeAuthError.invalidOAuthURL(messagesURLString)
+        }
+        return messagesURL
     }
 
     func keychainServiceCandidates() -> [String] {
@@ -813,7 +858,7 @@ struct ClaudeAuthStore: Sendable {
         Self.hashSuffix(value)
     }
 
-    private static func hashSuffix(_ value: String) -> String {
+    static func hashSuffix(_ value: String) -> String {
         let normalized = value.precomposedStringWithCanonicalMapping
         let digest = SHA256.hash(data: Data(normalized.utf8))
         return String(digest.hexString.prefix(8))

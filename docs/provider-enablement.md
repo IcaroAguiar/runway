@@ -4,7 +4,7 @@ How Runway decides which providers start on and what happens when an update adds
 
 ## First install
 
-A fresh install starts with Claude, Codex, and Cursor. It then checks which providers have credentials or a required CLI on your Mac: an existing local login, an installed provider CLI, a saved API key, or a supported environment variable. The check is local. Nothing leaves your Mac. The app then switches to exactly the set it found. If it finds nothing, the Claude, Codex, and Cursor starter set stays. If the app closes before this setup starts, it resumes on the next launch. All providers are checked at once, so detection takes as long as the slowest single check. When the check turns a provider on, Runway fetches it right away. See [Dashboard § First launch](dashboard.md#first-launch) for how the dashboard presents this.
+A fresh install starts with Claude, Codex, and Cursor. It then checks which providers have credentials or a required CLI on your Mac: an existing local login, an installed provider CLI, a saved API key, or a supported environment variable. The check is local. Nothing leaves your Mac. The app then switches to exactly the set it found. If it finds nothing, the Claude, Codex, and Cursor starter set stays. If the app closes before this setup starts, it resumes on the next launch. The Claude long-lived token item (see [Claude](providers/claude.md#accounts-that-cannot-keep-a-login)) does not count as a credential for this check. All providers are checked at once, so detection takes as long as the slowest single check. When the check turns a provider on, Runway fetches it right away. See [Dashboard § First launch](dashboard.md#first-launch) for how the dashboard presents this.
 
 ## When an update adds a new provider
 

@@ -38,6 +38,7 @@ Sign in with Claude Code or Claude Desktop. Runway checks these sources and pref
 2. `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR/.credentials.json`)
 3. Claude Desktop's encrypted login cache, when no working Claude Code login is available
 4. The `CLAUDE_CODE_OAUTH_TOKEN` environment variable
+5. A long-lived token you store in your own Keychain item for Runway, for accounts that cannot keep a Claude Code login (see [Accounts that cannot keep a login](#accounts-that-cannot-keep-a-login)). It is always tried last, so a working Claude Code login keeps the richer data
 
 **Claude Desktop** support is read-only. Runway decrypts Desktop's current access token using the `Claude Safe Storage` item in your macOS Keychain. It never reads or uses Desktop's refresh token, and never changes Desktop's config, cookies, or Keychain entry, so it cannot invalidate Desktop's session. Recent Desktop builds store tokens under account-prefixed cache keys. Runway reads those as well as the older format, and only uses entries that belong to the signed-in Desktop account.
 
@@ -59,7 +60,40 @@ If one source holds an expired or locked-out token, Runway falls back to the oth
 defaults write com.mattstallone.runway runway.claude.disableTokenRefresh -bool true
 ```
 
-## The spend tiles
+## Accounts that cannot keep a login
+
+Some accounts cannot hold a normal Claude Code login. An organization may end sign-ins after a time limit, leaving an empty login in the Keychain, or you may have turned off Runway's token renewal. Those accounts usually run Claude Code with a one-year token from `claude setup-token`. That token cannot read the usage API, so Session and Weekly would stay blank.
+
+Runway can read them anyway. If you store that token in a Keychain item named for the card, Runway sends one tiny Claude Haiku request with it (one output token) and reads Session and Weekly from the rate-limit headers on the response. They show as the same Session and Weekly rows, with the same reset times. Sonnet, Fable, Extra Usage, and Rate Limit Resets are not in those headers, so they stay empty on this path.
+
+- **When it is used.** Only when no stored login can read limits: no login at all, an expired login Runway cannot renew, or a login without `user:profile` access. A working login always wins and the token is never sent. It also takes priority over an ambient `CLAUDE_CODE_OAUTH_TOKEN`, which cannot read limits.
+- **Cost.** Each probe is a real request and counts as activity in your 5-hour window. Runway sends at most one per card every 15 minutes and shows the last result in between, with its real fetch time, so the card is tagged **Outdated** when the result is old. A refresh while the limit is throttled does not send another request.
+- **Plan badge.** Taken from Claude Code's state file or the stored login when present.
+
+### Create the Keychain item
+
+The item name depends on the card:
+
+| Card | Keychain service |
+|---|---|
+| The main Claude card | `Runway Claude OAuth token` |
+| A card for a custom config dir | `Runway Claude OAuth token-<hash8>` |
+
+`<hash8>` is the same suffix Claude Code puts on that config dir's own item (`Claude Code-credentials-<hash8>`): the first 8 hex characters of the SHA-256 of the config dir exactly as `CLAUDE_CONFIG_DIR` is written, for example `~/.claude-work` and `/Users/you/.claude-work` give different suffixes. Compute it with:
+
+```sh
+printf %s "/Users/you/.claude-work" | shasum -a 256 | cut -c1-8
+```
+
+Create the item with the token as the password (the `-w` at the end makes `security` prompt for it, so it stays out of your shell history):
+
+```sh
+security add-generic-password -U -a "$USER" -s "Runway Claude OAuth token-<hash8>" -T "/Applications/Runway.app" -w
+```
+
+Use `-s "Runway Claude OAuth token"` for the main card. Runway only reads the item. Like Claude Code's own items, it is read only after a manual action: the card shows **Connect** until you connect it, and background refreshes never raise a Keychain dialog. Choose **Always Allow** if macOS asks.
+
+The item does not turn a card on by itself. A custom config dir still appears as a card only when Runway finds its Claude Code login, and the main card is still enabled by first-run detection from Claude Code or Claude Desktop sources.
 
 Today, Yesterday, and Last 30 Days are computed locally. Runway reads the Claude Code session logs under `~/.claude/projects/` (or `$CLAUDE_CONFIG_DIR`). Symlinks are followed, so a projects folder linked into a synced location is read too. Claude usage from the [pi](https://github.com/earendil-works/pi) coding agent counts too. Runway reads pi's session logs under `~/.pi/agent/sessions/` (or `$PI_CODING_AGENT_SESSION_DIR`) and folds any Claude usage there into the same tiles and trend. pi records its own per-message cost, so those dollars come from pi and are not re-estimated. Cowork (the Claude desktop app's agent mode) writes the same logs into per-session folders under `~/Library/Application Support/Claude/local-agent-mode-sessions/`, and Runway scans those as well. Persisted `claude -p` runs count too. Runs made with `--no-session-persistence` cannot appear because Claude writes no session log for them. Advisor work recorded inside a message is counted once under the advisor's own model. The parent's main-model totals are kept separate, and ordinary iteration details are not counted again. A log's recorded fast or standard speed controls its price. Runway does not infer speed from the event date.
 
@@ -85,13 +119,16 @@ In the [CLI](../cli.md) and [local API](../local-http-api.md), extra cards appea
 - **"Keychain access to the Claude Desktop login was declined"**: a manual read was denied. Refresh and choose **Always Allow** when macOS asks.
 - **"Claude Desktop login is stale"** (amber warning): open Claude Desktop so it can renew the login, then refresh.
 - **"Claude login needs renewal"** (amber warning): every stored login has an expired or revoked token, and Runway's own renewal could not recover it (usually the refresh token itself is revoked). Open Claude Code, then refresh. The spend tiles keep working.
+- **"Claude long-lived token found"** (neutral key glyph / **Connect** button): the token item exists but has not been loaded this session. Connect, and choose **Always Allow** if macOS asks.
+- **"Keychain access to the Claude long-lived token was declined"**: a manual read was denied. Refresh and choose **Always Allow** when macOS asks.
+- **"Claude login needs renewal"** with a stored long-lived token: Anthropic rejected the token (it was revoked or has expired after its year). Run `claude setup-token` again and update the Keychain item.
 - **"Re-login for live usage"** (amber warning): your saved login can authenticate for inference but cannot read your subscription limits, because it lacks `user:profile` access (an inference-only token from `claude setup-token`). Run `claude` and sign in again with your Claude account, then refresh. The spend tiles keep working.
 - **"Updates blocked by Anthropic"** (amber warning): the usage API is throttling Runway. It keeps the last values, shows when it will retry, and backs off. The kept values show their real last-updated time, so the card is tagged **Outdated** once they are more than about ten minutes old. A reset whose deadline passes while the last values are showing drops out of Rate Limit Resets. A different login starts with a fresh cache and cooldown. This is the one header warning you cannot click to refresh, because manual refreshes extend the block. See [Rate limits right after launch](#rate-limits-right-after-launch) for what a relaunch keeps.
 - **Spend tiles show "No data"**: Runway found no Claude Code logs in the last 30 days. If your logs live somewhere custom, set `CLAUDE_CONFIG_DIR` so both Claude Code and Runway look in the same place.
 
 ## Under the hood
 
-`GET https://api.anthropic.com/api/oauth/usage` with the selected OAuth token for regular refreshes. After a successful usage read, Runway checks `GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1` for reset grants (`cedar_ember`) on an hourly cadence per login, matching Claude Code's request and User-Agent (`claude-cli/<version> (external, cli)`). Keeping reset grants on an hourly cadence avoids Anthropic's stricter rate limits on `cedar_ember` polls, and a failure there only affects the Rate Limit Resets row, never the usage bars. If the very first grants read fails with a non-429 error, Runway retries on the next refresh until it gets an answer; if `cedar_ember` returns HTTP 429, Runway backs off for an hour. An already-expired token gets one guarded renewal at the token endpoint (`POST https://platform.claude.com/v1/oauth/token`, Claude Code's own public client), with the rotated credential written back to its store. If a token is expired or revoked and renewal declines, Runway tries the next credential source, and when none is left it shows the renewal notice over the local spend tiles.
+`GET https://api.anthropic.com/api/oauth/usage` with the selected OAuth token for regular refreshes. After a successful usage read, Runway checks `GET https://api.anthropic.com/api/oauth/usage?cedar_ember=1&skip_spend=1` for reset grants (`cedar_ember`) on an hourly cadence per login, matching Claude Code's request and User-Agent (`claude-cli/<version> (external, cli)`). Keeping reset grants on an hourly cadence avoids Anthropic's stricter rate limits on `cedar_ember` polls, and a failure there only affects the Rate Limit Resets row, never the usage bars. If the very first grants read fails with a non-429 error, Runway retries on the next refresh until it gets an answer; if `cedar_ember` returns HTTP 429, Runway backs off for an hour. For a long-lived token (see above), Runway instead sends `POST https://api.anthropic.com/v1/messages?beta=true` with a one-token Haiku request, Claude Code's system prompt, beta flags, and User-Agent (Anthropic answers an empty 429 without them), and reads the `anthropic-ratelimit-unified-5h-*` and `-7d-*` response headers on any status. At most one per card every 15 minutes. A 401 or 403 shows the login-renewal notice, and a network failure keeps the last result. An already-expired token gets one guarded renewal at the token endpoint (`POST https://platform.claude.com/v1/oauth/token`, Claude Code's own public client), with the rotated credential written back to its store. If a token is expired or revoked and renewal declines, Runway tries the next credential source, and when none is left it shows the renewal notice over the local spend tiles.
 
 When the 5-hour session window has no usage yet, the Session row shows **Not started**. Hover it for an explanation.
 

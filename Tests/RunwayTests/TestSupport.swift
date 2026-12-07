@@ -298,7 +298,8 @@ final class FakeKeychain: KeychainReading, @unchecked Sendable {
     }
 
     func readGenericPassword(service: String) throws -> String? {
-        value
+        // Runway's own long-lived token item is a different item from the one this double stands for.
+        service.hasPrefix(ClaudeAuthStore.longLivedTokenServiceBase) ? nil : value
     }
 }
 
