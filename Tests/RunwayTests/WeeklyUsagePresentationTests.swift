@@ -85,16 +85,13 @@ final class WeeklyUsagePresentationTests: XCTestCase {
         let fable = reading(claude, "fable", used: 80, period: MetricPeriod.weekMs)
         let weekly = reading(claude, "weekly", used: 41, period: MetricPeriod.weekMs)
         let session = reading(claude, "session", used: 100, period: MetricPeriod.sessionMs)
-        let cursor = provider("cursor", family: "cursor")
-        let grok = reading(cursor, "grokBot", used: 90, period: MetricPeriod.weekMs)
-        let total = reading(cursor, "totalUsage", used: 45, period: MetricPeriod.monthMs)
-        let readings = [fable, weekly, session, grok, total]
+        let readings = [fable, weekly, session]
 
         let content = MenuBarContentBuilder.buildWeekly(
-            groups: [group(claude, [fable, weekly]), group(cursor, [grok])],
+            groups: [group(claude, [fable, weekly])],
             data: { descriptor in readings.first { $0.id == descriptor.id }?.data ?? descriptor.sample },
             title: { $0.displayName },
-            accountNames: UsageAccountNames(providers: [claude, cursor], label: { $0.displayName }, nickname: { _ in nil }),
+            accountNames: UsageAccountNames(providers: [claude], label: { $0.displayName }, nickname: { _ in nil }),
             sessionDescriptors: { _ in [session.descriptor] },
             loginRequired: { _ in false }
         )
@@ -104,9 +101,46 @@ final class WeeklyUsagePresentationTests: XCTestCase {
         let claudeRows = UsageOverview.rows(provider: claude, accountName: nil,
                                             readings: [fable, weekly, session], notice: nil)
         XCTAssertEqual(claudeRows.compactMap { $0.primary?.id }, [weekly.id])
-        let cursorRows = UsageOverview.rows(provider: cursor, accountName: nil,
-                                            readings: [grok, total], notice: nil)
-        XCTAssertEqual(cursorRows.compactMap { $0.primary?.id }, [total.id])
+    }
+
+    func testGrokBotAppearsUnderGrokSectionAndWithGrokIconInWeeklyStrip() throws {
+        let cursor = provider("cursor", family: "cursor")
+        let grok = reading(cursor, "grokBot", used: 61, period: MetricPeriod.weekMs)
+        let total = reading(cursor, "totalUsage", used: 45, period: MetricPeriod.monthMs)
+        let readings = [grok, total]
+
+        let content = MenuBarContentBuilder.buildWeekly(
+            groups: [group(cursor, [grok, total])],
+            data: { descriptor in readings.first { $0.id == descriptor.id }?.data ?? descriptor.sample },
+            title: { $0.displayName },
+            accountNames: UsageAccountNames(providers: [cursor], label: { $0.displayName }, nickname: { _ in nil }),
+            sessionDescriptors: { _ in [] },
+            loginRequired: { _ in false }
+        )
+        let stripGroup = try XCTUnwrap(content.groups.first)
+        XCTAssertEqual(stripGroup.displayName, "Grok Bot")
+        XCTAssertEqual(stripGroup.icon, .providerMark("grok"))
+        XCTAssertEqual(stripGroup.metrics.map(\.value), ["39%"])
+
+        let sections = UsageOverview.sections(groups: [
+            .init(provider: cursor, accountName: nil, readings: [grok, total], notice: nil)
+        ])
+        XCTAssertEqual(sections.map(\.id), ["cursor", "grok"])
+        XCTAssertEqual(sections[0].rows.compactMap { $0.primary?.id }, [total.id])
+        XCTAssertEqual(sections[1].title, "Grok")
+        XCTAssertEqual(sections[1].icon, .providerMark("grok"))
+        XCTAssertEqual(sections[1].rows.map(\.label), ["Grok Bot"])
+        XCTAssertEqual(sections[1].rows.compactMap { $0.primary?.id }, [grok.id])
+
+        // When Grok Build is also enabled, Grok Bot merges into the same Grok section.
+        let grokProvider = provider("grok", family: "grok")
+        let grokWeekly = reading(grokProvider, "weekly", used: 20, period: MetricPeriod.weekMs)
+        let merged = UsageOverview.sections(groups: [
+            .init(provider: cursor, accountName: nil, readings: [grok, total], notice: nil),
+            .init(provider: grokProvider, accountName: nil, readings: [grokWeekly], notice: nil)
+        ])
+        XCTAssertEqual(merged.map(\.id), ["cursor", "grok"])
+        XCTAssertEqual(merged[1].rows.compactMap { $0.primary?.id }, [grokWeekly.id, grok.id])
     }
 
     func testShortNamesStayDistinctWhenReordered() {

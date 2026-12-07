@@ -58,7 +58,7 @@ private struct AllUsageCard: View {
     }
 
     private var isWeekly: Bool {
-        section.rows.contains { $0.primary?.weeklyKey != nil }
+        section.rows.contains { $0.primary?.isWeeklyQuota == true }
     }
 
     private func usageRow(_ row: UsageOverview.Row) -> some View {
@@ -91,7 +91,7 @@ private struct AllUsageCard: View {
     }
 
     private func rowLabel(_ row: UsageOverview.Row) -> some View {
-        let label = row.label ?? row.primary.map { $0.weeklyKey == nil ? $0.descriptor.title : "Quota" } ?? "Account"
+        let label = row.label ?? row.primary.map { $0.isWeeklyQuota ? "Quota" : $0.descriptor.title } ?? "Account"
         return VStack(alignment: .leading, spacing: 3) {
             ViewThatFits(in: .horizontal) {
                 Text(label).fixedSize(horizontal: true, vertical: false)

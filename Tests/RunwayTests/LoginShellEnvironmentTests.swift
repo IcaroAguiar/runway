@@ -75,6 +75,25 @@ final class LoginShellEnvironmentTests: XCTestCase {
         XCTAssertTrue(captured)
         XCTAssertEqual(runner.calledOnMainThread, false)
     }
+
+    func testCaptureUnsetsIdentityOverrideKeysBeforeLaunchingLoginShell() async throws {
+        let runner = RecordingRunner(stdout: [begin, "PATH=/usr/bin", end].joined(separator: "\0"))
+        let env = LoginShellEnvironment(runner: runner)
+
+        let captured = await env.ensureCapturedAsync()
+
+        XCTAssertTrue(captured)
+        XCTAssertEqual(runner.lastExecutable, "/usr/bin/env")
+        for key in ShellEnvironmentSnapshot.capturedKeys {
+            let pairIndex = runner.lastArguments.indices.first { idx in
+                idx + 1 < runner.lastArguments.count
+                    && runner.lastArguments[idx] == "-u"
+                    && runner.lastArguments[idx + 1] == key
+            }
+            XCTAssertNotNil(pairIndex, "Expected -u \(key) before invoking login shell")
+        }
+        XCTAssertTrue(runner.lastArguments.contains("-ilc"))
+    }
 }
 
 /// Returns a fixed stdout and counts how many times it was invoked, so tests can assert the capture
@@ -84,9 +103,13 @@ private final class RecordingRunner: ProcessRunning, @unchecked Sendable {
     private let lock = NSLock()
     private var count = 0
     private var calledOnMain = false
+    private var executable: String?
+    private var arguments: [String] = []
 
     var callCount: Int { lock.lock(); defer { lock.unlock() }; return count }
     var calledOnMainThread: Bool { lock.lock(); defer { lock.unlock() }; return calledOnMain }
+    var lastExecutable: String? { lock.lock(); defer { lock.unlock() }; return executable }
+    var lastArguments: [String] { lock.lock(); defer { lock.unlock() }; return arguments }
 
     init(stdout: String) { self.stdout = stdout }
 
@@ -94,6 +117,8 @@ private final class RecordingRunner: ProcessRunning, @unchecked Sendable {
         lock.lock()
         count += 1
         calledOnMain = Thread.isMainThread
+        self.executable = executable
+        self.arguments = arguments
         lock.unlock()
         return ProcessResult(exitCode: 0, stdout: stdout, stderr: "")
     }
