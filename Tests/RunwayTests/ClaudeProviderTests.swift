@@ -1515,7 +1515,7 @@ private struct ReadableClaudeKeychain: KeychainReading {
     }
 
     func readGenericPasswordForCurrentUser(service: String) throws -> String? {
-        value
+        service.hasPrefix(ClaudeAuthStore.longLivedTokenServiceBase) ? nil : value
     }
 
     func readGenericPasswordWithoutUserInteraction(service: String) -> NonInteractiveKeychainRead {
@@ -1523,7 +1523,8 @@ private struct ReadableClaudeKeychain: KeychainReading {
     }
 
     func readGenericPasswordForCurrentUserWithoutUserInteraction(service: String) -> NonInteractiveKeychainRead {
-        .value(value)
+        // Runway's own long-lived token item is a different item from the Claude Code login.
+        service.hasPrefix(ClaudeAuthStore.longLivedTokenServiceBase) ? .missing : .value(value)
     }
 
     func genericPasswordExists(service: String) -> Bool? {

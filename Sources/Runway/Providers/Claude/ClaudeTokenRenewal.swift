@@ -83,10 +83,10 @@ struct ClaudeTokenRenewal: Sendable {
             store = .keychain(service: service, account: account)
         case .file:
             store = .file(path: credentialsFilePath)
-        case .keychainLegacy, .desktop, .environment:
+        case .keychainLegacy, .desktop, .environment, .longLivedToken:
             // The legacy service-wide item's account is unknown (a write could target the wrong
             // login), Desktop's credential belongs to the Desktop app's own storage, and an
-            // environment token has no refresh token to rotate.
+            // environment or long-lived token has no refresh token to rotate.
             return .skipped
         }
 
